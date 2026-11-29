@@ -1,11 +1,11 @@
+import type { Route } from "./+types/projects.$id";
 import { db } from "~/lib/db.server";
-import type { LoaderFunctionArgs, MetaFunction } from "react-router";
-import { Link, useLoaderData } from "react-router";
+import { Link } from "react-router";
 import "keen-slider/keen-slider.min.css";
 import { useKeenSlider } from "keen-slider/react";
 import type { Project } from "~/types/project";
 
-export const loader = async ({ params }: LoaderFunctionArgs) => {
+export const loader = async ({ params }: Route.LoaderArgs) => {
   const { id } = params;
 
   const project = db.prepare(
@@ -30,7 +30,7 @@ export const loader = async ({ params }: LoaderFunctionArgs) => {
   };
 };
 
-export const meta: MetaFunction<typeof loader> = ({ loaderData }) => {
+export const meta = ({ loaderData }: Route.MetaArgs) => {
   if (!loaderData) {
     return [
       { title: "프로젝트를 찾을 수 없습니다" },
@@ -61,8 +61,8 @@ export const meta: MetaFunction<typeof loader> = ({ loaderData }) => {
   ];
 };
 
-export default function ProjectDetail() {
-  const { project } = useLoaderData<typeof loader>();
+export default function ProjectDetail({ loaderData }: Route.ComponentProps) {
+  const { project } = loaderData;
   const [sliderRef, instanceRef] = useKeenSlider({
     slides: {
       perView: 1,
@@ -154,7 +154,7 @@ export default function ProjectDetail() {
                       <img
                         src={image.trim()}
                         alt={`${project.title} 이미지 ${index + 1}`}
-                        className="w-full h-80 md:h-96 lg:h-[500px] object-contain bg-gray-50 dark:bg-gray-700 rounded-lg border border-gray-200 dark:border-gray-600"
+                        className="w-full h-80 md:h-96 lg:h-125 object-contain bg-gray-50 dark:bg-gray-700 rounded-lg border border-gray-200 dark:border-gray-600"
                       />
                     </div>
                   ))}

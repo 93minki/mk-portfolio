@@ -1,18 +1,16 @@
+import type { Route } from "./+types/admin._index";
 import { db } from "~/lib/db.server";
-import type { ActionFunctionArgs, MetaFunction } from "react-router";
-import { redirect , Link, useLoaderData } from "react-router";
+import { redirect, Link } from "react-router";
 import { logoutAdmin } from "~/utils/auth";
 
-export const meta: MetaFunction = () => {
-  return [
-    { title: "관리자 대시보드" },
-    {
-      name: "description",
-      content: "포트폴리오 콘텐츠 관리 대시보드",
-    },
-    { name: "robots", content: "noindex, nofollow" },
-  ];
-};
+export const meta: Route.MetaFunction = () => [
+  { title: "관리자 대시보드" },
+  {
+    name: "description",
+    content: "포트폴리오 콘텐츠 관리 대시보드",
+  },
+  { name: "robots", content: "noindex, nofollow" },
+];
 
 export const loader = async () => {
   // 인증은 admin.tsx에서 자동 처리됨
@@ -32,7 +30,7 @@ export const loader = async () => {
   };
 };
 
-export const action = async ({ request }: ActionFunctionArgs) => {
+export const action = async ({ request }: Route.ActionArgs) => {
   const formData = await request.formData();
   const action = formData.get("_action");
 
@@ -46,8 +44,8 @@ export const action = async ({ request }: ActionFunctionArgs) => {
   return null;
 };
 
-export default function AdminIndex() {
-  const { stats } = useLoaderData<typeof loader>();
+export default function AdminIndex({ loaderData }: Route.ComponentProps) {
+  const { stats } = loaderData;
 
   const menuItems = [
     { title: "프로젝트 관리", description: "포트폴리오 프로젝트 추가, 수정, 삭제", href: "/admin/projects", icon: "📁", counts: [{ label: "전체", value: stats.totalProjects }, { label: "메인 노출", value: stats.featuredProjects }] },

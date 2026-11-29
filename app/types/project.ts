@@ -17,3 +17,11 @@ export interface Project {
 
 export type ProjectCategory = Project["category"];
 export type ProjectStatus = Project["status"];
+
+export type ProjectErrors = {
+  title?: string;
+  description?: string;
+  tech_stack?: string;
+  category?: string;
+  image_url?: string;
+};

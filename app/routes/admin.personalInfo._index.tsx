@@ -1,8 +1,9 @@
+import type { Route } from "./+types/admin.personalInfo._index";
 import { useMemo, type ReactNode } from "react";
 import Toast, { type Notice } from "~/components/admin/Toast";
 import { db } from "~/lib/db.server";
 import { getProfileImageVersion, removeProfileImage, saveProfileImage } from "~/lib/profile-image.server";
-import { ActionFunctionArgs, Form, Link, useActionData, useLoaderData } from "react-router";
+import { Form, Link } from "react-router";
 import type { PersonalInfo } from "~/types/personal_info";
 
 const INFO_FIELDS = ["name", "title", "hero_title", "bio", "email", "github", "velog", "location"] as const;
@@ -11,12 +12,6 @@ export const loader = async () => {
   const rows = db.prepare("SELECT * FROM personal_info").all() as PersonalInfo[];
   const personalInfo = Object.fromEntries(rows.map((row) => [row.key, row.value])) as Record<string, string>;
   return { personalInfo, profileImageVersion: getProfileImageVersion() };
-};
-
-type ActionData = {
-  success?: boolean;
-  error?: string;
-  action?: "save-info" | "upload-image" | "remove-image";
 };
 
 const upsertInfo = db.transaction((formData: FormData) => {
@@ -30,24 +25,24 @@ const upsertInfo = db.transaction((formData: FormData) => {
   }
 });
 
-export const action = async ({ request }: ActionFunctionArgs): Promise<ActionData> => {
+export const action = async ({ request }: Route.ActionArgs) => {
   const formData = await request.formData();
   const action = formData.get("_action");
 
   try {
     if (action === "save-info") {
       upsertInfo(formData);
-      return { success: true, action };
+      return { success: true, action: "save-info" as const };
     }
     if (action === "upload-image") {
       const file = formData.get("image");
       if (!(file instanceof File)) return { error: "이미지 파일을 선택하세요." };
       const error = await saveProfileImage(file);
-      return error ? { error } : { success: true, action };
+      return error ? { error } : { success: true, action: "upload-image" as const };
     }
     if (action === "remove-image") {
       removeProfileImage();
-      return { success: true, action };
+      return { success: true, action: "remove-image" as const };
     }
     return { error: "올바르지 않은 요청입니다." };
   } catch {
@@ -103,9 +98,8 @@ function CurrentLink({ href, value }: { href?: string; value?: string }) {
   );
 }
 
-export default function PersonalInfoPage() {
-  const { personalInfo, profileImageVersion } = useLoaderData<typeof loader>();
-  const actionData = useActionData<ActionData>();
+export default function PersonalInfoPage({ loaderData, actionData }: Route.ComponentProps) {
+  const { personalInfo, profileImageVersion } = loaderData;
   const notice = useMemo<Notice | null>(() => {
     if (actionData?.success && actionData.action) return { tone: "success", message: SUCCESS_MESSAGES[actionData.action] };
     if (actionData?.error) return { tone: "error", message: actionData.error };

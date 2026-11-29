@@ -1,20 +1,10 @@
+import type { ProjectErrors } from "~/types/project";
+import type { Route } from "./+types/admin.projects.new";
 import { db } from "~/lib/db.server";
-import type { ActionFunctionArgs } from "react-router";
-import { Link, redirect, useActionData } from "react-router";
+import { Link, redirect } from "react-router";
 import ProjectForm from "~/components/projects/ProjectForm";
 
-type ActionData = {
-  errors?: {
-    title?: string;
-    description?: string;
-    tech_stack?: string;
-    category?: string;
-    image_url?: string;
-  };
-  success?: boolean;
-};
-
-export const action = async ({ request }: ActionFunctionArgs) => {
+export const action = async ({ request }: Route.ActionArgs) => {
   // 인증은 admin.tsx에서 자동 처리됨
   const formData = await request.formData();
 
@@ -31,7 +21,7 @@ export const action = async ({ request }: ActionFunctionArgs) => {
   const order_index = parseInt(formData.get("order_index")?.toString() || "0");
 
   // 입력 검증
-  const errors: ActionData["errors"] = {};
+  const errors: ProjectErrors = {};
 
   if (!title?.trim()) {
     errors.title = "프로젝트 제목이 필요합니다.";
@@ -121,9 +111,7 @@ export const action = async ({ request }: ActionFunctionArgs) => {
   }
 };
 
-export default function NewProject() {
-  const actionData = useActionData<ActionData>();
-
+export default function NewProject({ actionData }: Route.ComponentProps) {
   return (
     <div className="p-6 max-w-3xl mx-auto">
       <div className="mb-6">
@@ -141,7 +129,7 @@ export default function NewProject() {
         </p>
       </div>
 
-      <ProjectForm actionData={actionData || {}} />
+      <ProjectForm actionData={actionData} />
     </div>
   );
 }

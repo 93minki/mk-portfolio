@@ -1,11 +1,12 @@
+import type { Route } from "./+types/admin.skills._index";
 import { useMemo } from "react";
 import Toast, { type Notice } from "~/components/admin/Toast";
 import { db } from "~/lib/db.server";
-import { ActionFunctionArgs, LoaderFunctionArgs, Form, Link, useActionData, useLoaderData, useLocation } from "react-router";
+import { Form, Link, useLocation } from "react-router";
 import { Skill } from "~/types/skill";
 import { SKILL_CATEGORIES } from "~/utils/categories";
 
-export const loader = async ({ request }: LoaderFunctionArgs) => {
+export const loader = async ({ request }: Route.LoaderArgs) => {
   const edit = new URL(request.url).searchParams.get("edit");
   const editing = edit && /^\d+$/.test(edit) ? db.prepare("SELECT * FROM skills WHERE id = ?").get(edit) as Skill | undefined : undefined;
   const skills = db.prepare(
@@ -19,12 +20,6 @@ export const loader = async ({ request }: LoaderFunctionArgs) => {
   };
 };
 
-type ActionData = {
-  success?: boolean;
-  error?: string;
-  action?: string;
-};
-
 function readSkillForm(formData: FormData) {
   const name = formData.get("name")?.toString();
   const category = formData.get("category")?.toString();
@@ -36,7 +31,7 @@ function readSkillForm(formData: FormData) {
   return { values: { name, category, iconName, proficiency } };
 }
 
-export const action = async ({ request }: ActionFunctionArgs) => {
+export const action = async ({ request }: Route.ActionArgs) => {
   const formData = await request.formData();
   const action = formData.get("_action")?.toString();
 
@@ -84,9 +79,8 @@ export const action = async ({ request }: ActionFunctionArgs) => {
   }
 };
 
-export default function Skills() {
-  const { skills, categories, editing: loadedEditing } = useLoaderData<typeof loader>();
-  const actionData = useActionData<ActionData>();
+export default function Skills({ loaderData, actionData }: Route.ComponentProps) {
+  const { skills, categories, editing: loadedEditing } = loaderData;
   const editing = actionData?.success && actionData.action === "update" ? null : loadedEditing;
   const { pathname } = useLocation();
   const notice = useMemo<Notice | null>(() => {

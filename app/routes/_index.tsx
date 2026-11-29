@@ -1,7 +1,6 @@
+import type { Route } from "./+types/_index";
 import { db } from "~/lib/db.server";
 import { getProfileImageVersion } from "~/lib/profile-image.server";
-import type { MetaFunction } from "react-router";
-import { useLoaderData } from "react-router";
 import ExperienceCard from "~/components/experience/ExperienceCard";
 import SkillCard from "~/components/skills/SkillCard";
 import ProjectCard from "~/components/ui/ProjectCard";
@@ -24,7 +23,7 @@ type PersonalInfoData = {
   velog?: string;
 };
 
-export const meta: MetaFunction<typeof loader> = ({ loaderData }) => {
+export const meta = ({ loaderData }: Route.MetaArgs) => {
   const ownerName = loaderData?.personalInfo?.name || "Portfolio Owner";
   const ownerTitle = loaderData?.personalInfo?.title || "Developer";
   const ownerBio = loaderData?.personalInfo?.bio || "모던 웹 개발";
@@ -77,9 +76,9 @@ export const loader = async () => {
   };
 };
 
-export default function Index() {
+export default function Index({ loaderData }: Route.ComponentProps) {
   const { personalInfo, projects, experiences, skills, velogPosts, ownerName, profileImageVersion } =
-    useLoaderData<typeof loader>();
+    loaderData;
 
   // 카테고리별로 스킬 그룹핑
   const skillsByCategory = skills.reduce((acc, skill) => {
