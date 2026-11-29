@@ -1,11 +1,12 @@
+import type { Route } from "./+types/admin.projects.$id.edit";
 import { db } from "~/lib/db.server";
 // 수정
 
-import { ActionFunctionArgs, LoaderFunctionArgs , Link, redirect, useActionData, useLoaderData } from "react-router";
+import { Link, redirect } from "react-router";
 import ProjectForm from "~/components/projects/ProjectForm";
-import { Project } from "~/types/project";
+import type { Project, ProjectErrors } from "~/types/project";
 
-export const loader = async ({ params }: LoaderFunctionArgs) => {
+export const loader = async ({ params }: Route.LoaderArgs) => {
   const { id } = params;
 
   const project = db.prepare(
@@ -29,21 +30,10 @@ export const loader = async ({ params }: LoaderFunctionArgs) => {
   };
 };
 
-type ActionData = {
-  errors?: {
-    title?: string;
-    description?: string;
-    tech_stack?: string;
-    category?: string;
-    image_url?: string;
-  };
-  success?: boolean;
-};
-
 export const action = async ({
   request,
   params,
-}: ActionFunctionArgs) => {
+}: Route.ActionArgs) => {
   // 인증은 admin.tsx에서 자동 처리됨
   const { id } = params;
   const formData = await request.formData();
@@ -61,7 +51,7 @@ export const action = async ({
   const order_index = parseInt(formData.get("order_index")?.toString() || "0");
 
   // 입력 검증
-  const errors: ActionData["errors"] = {};
+  const errors: ProjectErrors = {};
 
   if (!title?.trim()) {
     errors.title = "프로젝트 제목이 필요합니다.";
@@ -164,9 +154,8 @@ export const action = async ({
   }
 };
 
-export default function EditProject() {
-  const { project } = useLoaderData<typeof loader>();
-  const actionData = useActionData<ActionData>();
+export default function EditProject({ loaderData, actionData }: Route.ComponentProps) {
+  const { project } = loaderData;
 
   return (
     <div className="p-6 max-w-3xl mx-auto">
@@ -185,7 +174,7 @@ export default function EditProject() {
         </p>
       </div>
 
-      <ProjectForm project={project} actionData={actionData || {}} />
+      <ProjectForm project={project} actionData={actionData} />
     </div>
   );
 }

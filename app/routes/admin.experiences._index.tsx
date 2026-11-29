@@ -1,11 +1,12 @@
+import type { Route } from "./+types/admin.experiences._index";
 import ExperienceDescription from "~/components/experience/ExperienceDescription";
 import Toast, { type Notice } from "~/components/admin/Toast";
 import { db } from "~/lib/db.server";
-import { ActionFunctionArgs, LoaderFunctionArgs, Form, Link, useActionData, useLoaderData, useLocation, useNavigation } from "react-router";
+import { Form, Link, useLocation, useNavigation } from "react-router";
 import { useEffect, useMemo, useRef } from "react";
 import { Experience } from "~/types/experience";
 
-export const loader = async ({ request }: LoaderFunctionArgs) => {
+export const loader = async ({ request }: Route.LoaderArgs) => {
   const edit = new URL(request.url).searchParams.get("edit");
   const editing = edit && /^\d+$/.test(edit) ? db.prepare("SELECT * FROM experiences WHERE id = ?").get(edit) as Experience | undefined : undefined;
   const experiences = db.prepare(
@@ -13,12 +14,6 @@ export const loader = async ({ request }: LoaderFunctionArgs) => {
   ).all();
 
   return { experiences: experiences as unknown as Experience[], editing: editing ?? null };
-};
-
-type ActionData = {
-  success?: boolean;
-  error?: string;
-  action?: string;
 };
 
 function readExperienceForm(formData: FormData) {
@@ -30,7 +25,7 @@ function readExperienceForm(formData: FormData) {
   return { values: [company_name, position, formData.get("description")?.toString().replace(/\r\n?/g, "\n") || null, start_date, is_current ? null : formData.get("end_date")?.toString() || null, is_current ? 1 : 0, formData.get("location")?.toString() || null] as const };
 }
 
-export const action = async ({ request }: ActionFunctionArgs) => {
+export const action = async ({ request }: Route.ActionArgs) => {
   const formData = await request.formData();
   const action = formData.get("_action");
 
@@ -71,9 +66,8 @@ export const action = async ({ request }: ActionFunctionArgs) => {
   }
 };
 
-export default function Experiences() {
-  const { experiences, editing: loadedEditing } = useLoaderData<typeof loader>();
-  const actionData = useActionData<ActionData>();
+export default function Experiences({ loaderData, actionData }: Route.ComponentProps) {
+  const { experiences, editing: loadedEditing } = loaderData;
   const editing = actionData?.success && actionData.action === "update" ? null : loadedEditing;
   const { pathname } = useLocation();
   const notice = useMemo<Notice | null>(() => {

@@ -1,27 +1,14 @@
 import { Form, Link } from "react-router";
-import { Project } from "~/types/project";
+import { Project, type ProjectErrors } from "~/types/project";
 import { getCategories } from "~/utils/categories";
 
 interface ProjectFormProps {
   project?: Project;
-  actionData: ActionData;
+  actionData?: { errors?: ProjectErrors };
 }
-
-type ActionData = {
-  errors?: {
-    title?: string;
-    description?: string;
-    tech_stack?: string;
-    category?: string;
-  };
-  success?: boolean;
-};
 
 export default function ProjectForm({ project, actionData }: ProjectFormProps) {
   const categories = getCategories("project");
-
-  // project에서 이미지는 ["url1", "url2", "url3"] 형태로 저장되어 있음
-  console.log(project?.image_url);
 
   return (
     <div className="max-w-3xl p-6">

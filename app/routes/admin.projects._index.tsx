@@ -1,6 +1,6 @@
+import type { Route } from "./+types/admin.projects._index";
 import { db } from "~/lib/db.server";
-import type { ActionFunctionArgs } from "react-router";
-import { Link, useFetcher, useLoaderData } from "react-router";
+import { Link, useFetcher } from "react-router";
 import type { Project } from "~/types/project";
 
 export const loader = async () => {
@@ -12,7 +12,7 @@ export const loader = async () => {
   return { projects: result as unknown as Project[] };
 };
 
-export const action = async ({ request }: ActionFunctionArgs) => {
+export const action = async ({ request }: Route.ActionArgs) => {
   // 인증은 admin.tsx에서 자동 처리됨
   const formData = await request.formData();
   const action = formData.get("_action");
@@ -39,9 +39,9 @@ export const action = async ({ request }: ActionFunctionArgs) => {
   return null;
 };
 
-export default function AdminProjects() {
-  const { projects } = useLoaderData<typeof loader>();
-  const fetcher = useFetcher();
+export default function AdminProjects({ loaderData }: Route.ComponentProps) {
+  const { projects } = loaderData;
+  const fetcher = useFetcher<typeof action>();
 
   const parseTechtack = (techStackStr: string): string[] => {
     try {
