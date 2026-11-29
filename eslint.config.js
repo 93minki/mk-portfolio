@@ -50,6 +50,18 @@ export default [
     },
   },
   {
+    files: ["app/routes/**", "app/root.tsx"],
+    rules: {
+      "no-restricted-imports": ["error", {
+        paths: [{
+          name: "react-router",
+          importNames: ["LoaderFunctionArgs", "ActionFunctionArgs", "MetaFunction", "LinksFunction", "useLoaderData", "useActionData"],
+          message: "Route 타입(./+types/<route>)을 쓰세요",
+        }],
+      }],
+    },
+  },
+  {
     files: ["app/hooks/useDarkMode.ts"],
     rules: { "react-hooks/set-state-in-effect": "off" },
   },
