@@ -4,7 +4,13 @@ import Toast, { type Notice } from "./Toast";
 import type { FormResult } from "~/lib/portfolio/admin";
 
 export const inputClass = "block w-full min-w-0 rounded-md border border-border bg-surface px-3 py-2 text-foreground focus:outline-2 focus:outline-focus-ring";
-export const buttonClass = "inline-flex min-h-11 items-center justify-center rounded-md border border-border px-3 py-2 text-sm text-foreground hover:bg-surface-hover focus-visible:outline-2 focus-visible:outline-focus-ring disabled:opacity-50";
+const buttonBase = "inline-flex min-h-11 items-center justify-center rounded-md border px-3 py-2 text-sm font-medium transition-colors focus-visible:outline-2 focus-visible:outline-focus-ring disabled:cursor-not-allowed disabled:opacity-50";
+// Neutral: move, cancel, view. Tinted variants mark what an action does without loud colors.
+export const buttonClass = `${buttonBase} border-border text-foreground hover:bg-surface-hover`;
+export const editButtonClass = `${buttonBase} border-blue-200 bg-blue-50 text-blue-700 hover:bg-blue-100 dark:border-blue-800 dark:bg-blue-950/50 dark:text-blue-300 dark:hover:bg-blue-900/60`;
+export const addButtonClass = `${buttonBase} border-emerald-200 bg-emerald-50 text-emerald-700 hover:bg-emerald-100 dark:border-emerald-800 dark:bg-emerald-950/50 dark:text-emerald-300 dark:hover:bg-emerald-900/60`;
+export const dangerButtonClass = `${buttonBase} border-red-200 bg-red-50 text-red-700 hover:bg-red-100 dark:border-red-800 dark:bg-red-950/50 dark:text-red-300 dark:hover:bg-red-900/60`;
+export const primaryButtonClass = `${buttonBase} border-transparent bg-primary text-primary-foreground hover:bg-primary/90`;
 export function Section({ title, children }: { title: string; children: ReactNode }) {
   return <fieldset className="min-w-0 space-y-4 border-t border-border pt-4"><legend className="pr-3 text-lg font-semibold text-foreground">{title}</legend>{children}</fieldset>;
 }
@@ -22,7 +28,7 @@ export function Select({ name, label, options, value, error, hint, onChange }: {
 }
 export function Submit({ children }: { children: ReactNode }) {
   const busy = useNavigation().state !== "idle";
-  return <button type="submit" disabled={busy} className={`${buttonClass} bg-primary text-primary-foreground hover:bg-primary/90`}>{busy ? "저장 중…" : children}</button>;
+  return <button type="submit" disabled={busy} className={primaryButtonClass}>{busy ? "저장 중…" : children}</button>;
 }
 export function Feedback({ result, success = "저장되었습니다." }: { result?: FormResult; success?: string }) {
   const notice = useMemo<Notice | null>(() => result?.success ? { tone: "success", message: success } : result?.error || result?.errors ? { tone: "error", message: result.error || Object.values(result.errors || {}).join(" ") } : null, [result, success]);

@@ -94,7 +94,7 @@ function ContactLinks({ info, primary = false }: { info: PersonalInfoData; prima
     <a key={link.label} href={link.href} target={link.external ? "_blank" : undefined} rel={link.external ? "noopener noreferrer" : undefined}
       className={primary ? index === 0 ? "inline-flex min-h-11 items-center justify-center rounded-lg bg-primary px-5 py-2 text-sm font-medium text-primary-foreground transition-colors hover:bg-primary/90" : "contact-button" : "text-link"}
       aria-label={link.external ? `${link.label} (새 탭)` : undefined}>
-      {link.label}{link.external && <span className="ml-2" aria-hidden="true">↗</span>}
+      {link.label}
     </a>
   ));
 }
@@ -119,7 +119,7 @@ export default function Index({ loaderData }: Route.ComponentProps) {
           ) : personalInfo.name && (
             <div aria-hidden="true" className="mx-auto mb-5 flex size-24 items-center justify-center rounded-full bg-surface-subtle text-3xl font-bold text-accent">{personalInfo.name.charAt(0)}</div>
           )}
-          {personalInfo.title && <p className="mb-4 text-sm font-medium text-muted-foreground md:text-base">{personalInfo.title}</p>}
+          {(personalInfo.title || personalInfo.name) && <p className="mb-4 text-sm font-medium text-muted-foreground md:text-base">{[personalInfo.title, personalInfo.name].filter(Boolean).join(" ")}</p>}
           <h1 className="mx-auto max-w-4xl text-[34px] leading-[1.25] font-bold tracking-tight md:text-5xl lg:text-[56px]"><HeroTitle title={heroTitle} name={personalInfo.name} /></h1>
           {personalInfo.bio && <p className="mx-auto mt-6 max-w-[700px] whitespace-pre-wrap text-base leading-7 text-muted-foreground">{personalInfo.bio}</p>}
           {heroKeywords.length > 0 && <ul aria-label="핵심 키워드" className="mt-5 flex flex-wrap justify-center gap-2">{heroKeywords.map(keyword => <li key={keyword} className="rounded-md bg-surface-subtle px-3 py-1.5 text-sm text-muted-foreground">{keyword}</li>)}</ul>}
@@ -162,14 +162,14 @@ export default function Index({ loaderData }: Route.ComponentProps) {
                     <p className="mt-3 line-clamp-3 text-sm leading-7 text-muted-foreground">{post.description}</p>
                     <div className="mt-auto flex flex-wrap items-center justify-between gap-x-4 pt-5">
                       {!Number.isNaN(date.getTime()) && <time dateTime={date.toISOString()} className="text-[13px] text-secondary-foreground">{date.toLocaleDateString("ko-KR", { year: "numeric", month: "long", day: "numeric", timeZone: "Asia/Seoul" })}</time>}
-                      {href && <a href={href} target="_blank" rel="noopener noreferrer" aria-label={`${post.title} 읽어보기 (새 탭)`} className="text-link">읽어보기 <span aria-hidden="true">↗</span></a>}
+                      {href && <a href={href} target="_blank" rel="noopener noreferrer" aria-label={`${post.title} 읽어보기 (새 탭)`} className="text-link">읽어보기</a>}
                     </div>
                   </article>
                 );
               })}
             </div> : <div className="rounded-xl border border-border bg-surface p-6 text-muted-foreground">
               <p>지금은 표시할 블로그 글이 없습니다.</p>
-              {safeHttpUrl(personalInfo.velog) && <a href={personalInfo.velog} target="_blank" rel="noopener noreferrer" className="text-link mt-2">Velog에서 글 보기 <span aria-hidden="true">↗</span></a>}
+              {safeHttpUrl(personalInfo.velog) && <a href={personalInfo.velog} target="_blank" rel="noopener noreferrer" className="text-link mt-2">Velog에서 글 보기</a>}
             </div>}
           </section>
         </div>

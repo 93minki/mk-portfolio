@@ -7,7 +7,7 @@ import type { Experience } from "~/types/experience";
 import { readForm, splitEntries, structuredInput, validateExperience } from "~/lib/portfolio/admin";
 import { parseTechTags } from "~/lib/portfolio/parsers";
 import { formatExperiencePeriod } from "~/lib/portfolio/main";
-import { Feedback, Field, Input, Section, Submit, buttonClass, inputClass } from "~/components/admin/FormFields";
+import { Feedback, Field, Input, Section, Submit, buttonClass, inputClass, editButtonClass, dangerButtonClass } from "~/components/admin/FormFields";
 import ExperienceRows, { type RelatedProject } from "~/components/admin/ExperienceRows";
 
 export const loader = async ({ request }: Route.LoaderArgs) => {
@@ -53,7 +53,7 @@ export default function Experiences({ loaderData, actionData }: Route.ComponentP
   const value = (key: keyof Experience, fallback = "") => values?.[key] ?? String(editing?.[key] ?? fallback);
   const identity = values?.experienceId || editing?.id;
   return <div className="p-4 sm:p-6"><h1 className="mb-6 text-2xl font-bold text-foreground">경력 관리</h1><Feedback result={result} />
-    <div className="mb-8 space-y-3">{experiences.map(experience => <article key={experience.id} className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-border p-4 text-foreground"><div className="min-w-0 wrap-anywhere"><h2 className="font-semibold">{experience.company_name}</h2><p>{experience.position}</p><p className="text-sm text-secondary-foreground">{formatExperiencePeriod(experience)} · 순서 {experience.order_index}</p></div><div className="flex gap-2"><Link to={`?edit=${experience.id}`} className={buttonClass}>수정</Link><Form method="post" onSubmit={event => { if (!confirm("경력을 삭제하시겠습니까?")) event.preventDefault(); }}><input type="hidden" name="_action" value="delete" /><input type="hidden" name="experienceId" value={experience.id} /><button type="submit" disabled={busy} className={buttonClass}>삭제</button></Form></div></article>)}</div>
+    <div className="mb-8 space-y-3">{experiences.map(experience => <article key={experience.id} className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-border p-4 text-foreground"><div className="min-w-0 wrap-anywhere"><h2 className="font-semibold">{experience.company_name}</h2><p>{experience.position}</p><p className="text-sm text-secondary-foreground">{formatExperiencePeriod(experience)} · 순서 {experience.order_index}</p></div><div className="flex gap-2"><Link to={`?edit=${experience.id}`} className={editButtonClass}>수정</Link><Form method="post" onSubmit={event => { if (!confirm("경력을 삭제하시겠습니까?")) event.preventDefault(); }}><input type="hidden" name="_action" value="delete" /><input type="hidden" name="experienceId" value={experience.id} /><button type="submit" disabled={busy} className={dangerButtonClass}>삭제</button></Form></div></article>)}</div>
     <Form key={`${identity || "new"}-${saved}`} method="post" className="space-y-8">
       <h2 className="text-xl font-semibold text-foreground">{identity ? "경력 수정" : "새 경력 추가"}</h2>
       <input type="hidden" name="_action" value={identity ? "update" : "add"} /><input type="hidden" name="experienceId" value={identity || ""} />

@@ -6,7 +6,7 @@ import { requireAdmin } from "~/utils/auth";
 import type { Skill, SkillGroup } from "~/types/skill";
 import { SKILL_CATEGORIES } from "~/utils/categories";
 import { readForm, validateSkill, validateSkillGroup } from "~/lib/portfolio/admin";
-import { Feedback, Field, Input, Select, Section, Submit, buttonClass, inputClass } from "~/components/admin/FormFields";
+import { Feedback, Field, Input, Select, Section, Submit, buttonClass, inputClass, dangerButtonClass, editButtonClass } from "~/components/admin/FormFields";
 
 export const loader = async ({ request }: Route.LoaderArgs) => {
   await requireAdmin(request);
@@ -69,11 +69,11 @@ export default function Skills({ loaderData, actionData }: Route.ComponentProps)
   const skillValue = (key: keyof Skill, fallback = "") => skillValues?.[key] ?? String(editing?.[key] ?? fallback);
   const categoryOptions = SKILL_CATEGORIES.map(({ value, description }) => [value, description]);
   if (editing?.category && !categoryOptions.some(([key]) => key === editing.category)) categoryOptions.push([editing.category, `기존 분류: ${editing.category}`]);
-  const deleteForm = (id: number, group = false) => <Form method="post" onSubmit={event => { if (!confirm(group ? "그룹을 삭제하면 소속 기술은 미분류가 됩니다. 삭제하시겠습니까?" : "기술을 삭제하시겠습니까?")) event.preventDefault(); }}><input type="hidden" name="_action" value={group ? "delete-group" : "delete"} /><input type="hidden" name={group ? "groupId" : "skillId"} value={id} /><button type="submit" disabled={busy} className={buttonClass}>삭제</button></Form>;
+  const deleteForm = (id: number, group = false) => <Form method="post" onSubmit={event => { if (!confirm(group ? "그룹을 삭제하면 소속 기술은 미분류가 됩니다. 삭제하시겠습니까?" : "기술을 삭제하시겠습니까?")) event.preventDefault(); }}><input type="hidden" name="_action" value={group ? "delete-group" : "delete"} /><input type="hidden" name={group ? "groupId" : "skillId"} value={id} /><button type="submit" disabled={busy} className={dangerButtonClass}>삭제</button></Form>;
   return <div className="space-y-8 p-4 sm:p-6"><h1 className="text-2xl font-bold text-foreground">기술 관리</h1><Feedback result={result} />
     <Section title="기술 그룹">
       <p className="text-sm text-secondary-foreground">핵심 실무 역량, 추가 경험 순으로 공개합니다. 그룹이 하나도 없으면 기존 분류 방식으로 모든 기술이 공개됩니다.</p>
-      {groups.map(group => <article key={group.id} className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-border p-3 text-foreground"><div className="min-w-0 wrap-anywhere"><h3 className="font-semibold">{group.label}</h3><p className="text-sm text-secondary-foreground">{group.tier === "core" ? "핵심 실무 역량" : "추가 경험"} · 순서 {group.order_index}</p><p className="text-sm">{group.description}</p></div><div className="flex gap-2"><Link to={`?group=${group.id}`} className={buttonClass}>수정</Link>{deleteForm(group.id, true)}</div></article>)}
+      {groups.map(group => <article key={group.id} className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-border p-3 text-foreground"><div className="min-w-0 wrap-anywhere"><h3 className="font-semibold">{group.label}</h3><p className="text-sm text-secondary-foreground">{group.tier === "core" ? "핵심 실무 역량" : "추가 경험"} · 순서 {group.order_index}</p><p className="text-sm">{group.description}</p></div><div className="flex gap-2"><Link to={`?group=${group.id}`} className={editButtonClass}>수정</Link>{deleteForm(group.id, true)}</div></article>)}
       <Form key={`group-${editingGroup?.id || "new"}-${saved}`} method="post" className="space-y-4 rounded-lg border border-border p-4">
         <h3 className="font-semibold text-foreground">{editingGroup ? "그룹 수정" : "그룹 추가"}</h3>
         <input type="hidden" name="_action" value={editingGroup ? "update-group" : "add-group"} /><input type="hidden" name="groupId" value={editingGroup?.id || ""} />
@@ -86,7 +86,7 @@ export default function Skills({ loaderData, actionData }: Route.ComponentProps)
       </Form>
     </Section>
     <Section title="기술 목록">
-      {skills.map(skill => <article key={skill.id} className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-border p-3 text-foreground"><div className="min-w-0 wrap-anywhere"><h3 className="font-semibold">{skill.name}</h3><p className="text-sm text-secondary-foreground">{groups.find(group => group.id === skill.group_id)?.label || "미분류(공개 안 함)"} · 순서 {skill.order_index}</p></div><div className="flex gap-2"><Link to={`?edit=${skill.id}`} className={buttonClass}>수정</Link>{deleteForm(skill.id)}</div></article>)}
+      {skills.map(skill => <article key={skill.id} className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-border p-3 text-foreground"><div className="min-w-0 wrap-anywhere"><h3 className="font-semibold">{skill.name}</h3><p className="text-sm text-secondary-foreground">{groups.find(group => group.id === skill.group_id)?.label || "미분류(공개 안 함)"} · 순서 {skill.order_index}</p></div><div className="flex gap-2"><Link to={`?edit=${skill.id}`} className={editButtonClass}>수정</Link>{deleteForm(skill.id)}</div></article>)}
       <Form key={`skill-${editing?.id || "new"}-${saved}`} method="post" className="space-y-4 rounded-lg border border-border p-4">
         <h3 className="font-semibold text-foreground">{editing ? "기술 수정" : "기술 추가"}</h3>
         <input type="hidden" name="_action" value={editing ? "update" : "add"} /><input type="hidden" name="skillId" value={editing?.id || ""} />

@@ -83,3 +83,9 @@ test("personal info errors identify invalid fields without altering submitted mu
   const errors = validatePersonalInfo({ ...values, name: " ", email: "invalid", github: "javascript:alert(1)", velog: "ftp://example.com" });
   assert.deepEqual(Object.keys(errors).sort(), ["email", "github", "name", "velog"]);
 });
+
+test("experience work group links must be http(s) URLs", () => {
+  const base = { company_name: "회사", position: "직무", start_date: "2023-02", order_index: "1" };
+  assert.deepEqual(validateExperience({ ...base, work_groups: '[{"title":"업무","items":["정리"],"blog_url":"https://velog.io/@me/a","github_url":"https://github.com/me/r"}]' }, []), {});
+  assert.match(validateExperience({ ...base, work_groups: '[{"title":"업무","items":["정리"],"blog_url":"velog.io/a"}]' }, []).work_groups, /http\(s\)/);
+});

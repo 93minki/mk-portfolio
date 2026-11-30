@@ -34,9 +34,12 @@ export default function ExperienceCard({ experience }: { experience: MainExperie
         <div className="mt-8 space-y-6">
           {experience.workGroups.map((group, index) => (
             <div key={index}>
-              <h4 className="text-base leading-relaxed font-semibold md:text-lg">
-                {group.projectId !== undefined ? <Link to={`/projects/${group.projectId}`} className="rounded-sm text-accent underline-offset-4 hover:underline">{group.title} <span aria-hidden="true">↗</span><span className="sr-only"> 프로젝트 자세히 보기</span></Link> : group.title}
-              </h4>
+              <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+                <h4 className="text-base leading-relaxed font-semibold md:text-lg">
+                  {group.projectId !== undefined ? <Link to={`/projects/${group.projectId}`} className="rounded-sm text-accent underline-offset-4 hover:underline">{group.title}<span className="sr-only"> 프로젝트 자세히 보기</span></Link> : group.title}
+                </h4>
+                {group.links.map(link => <a key={link.label} href={link.href} target="_blank" rel="noopener noreferrer" aria-label={`${group.title} ${link.label} (새 탭)`} className="text-link text-sm">{link.label}</a>)}
+              </div>
               <ul className="mt-2 list-disc space-y-1 pl-5 text-[15px] leading-7 text-muted-foreground marker:text-secondary-foreground md:text-base">
                 {group.items.map((item, itemIndex) => <li key={itemIndex}>{item}</li>)}
               </ul>

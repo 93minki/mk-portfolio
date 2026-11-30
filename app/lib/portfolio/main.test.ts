@@ -75,3 +75,10 @@ test("RSS account comes from a valid configured Velog URL", () => {
     assert.equal(getVelogUsername(value), null);
   }
 });
+
+test("experience work groups expose blog and GitHub links even without a project", () => {
+  const data = { ...experience, work_groups: JSON.stringify([{ title: "협업 개선", items: ["정리"], blog_url: "https://velog.io/@me/post", github_url: "https://github.com/me/repo" }]) };
+  const [group] = prepareExperience(data, []).workGroups;
+  assert.equal(group.projectId, undefined);
+  assert.deepEqual(group.links, [{ label: "블로그", href: "https://velog.io/@me/post" }, { label: "GitHub", href: "https://github.com/me/repo" }]);
+});

@@ -81,15 +81,19 @@ export function parseDiagrams(value: unknown): Diagram[] {
   return result;
 }
 
-export interface WorkGroup { title: string; items: string[]; project_key?: string }
+export interface WorkGroup { title: string; items: string[]; project_key?: string; blog_url?: string; github_url?: string }
+const WORK_GROUP_URL_KEYS = ["blog_url", "github_url"] as const;
+const httpUrl = (value: unknown) => typeof value === "string" && /^https?:\/\/[^\s\\]+$/i.test(value.trim()) && URL.canParse(value.trim());
 export interface Achievement { label: string; value: string; evidence: string }
 
 export function parseWorkGroups(value: unknown): WorkGroup[] {
   return parseJsonArray(value).flatMap(item => {
     if (!record(item) || !nonempty(item.title) || !Array.isArray(item.items) ||
-      (item.project_key !== undefined && !nonempty(item.project_key))) return [];
+      (item.project_key !== undefined && !nonempty(item.project_key)) ||
+      WORK_GROUP_URL_KEYS.some(key => item[key] !== undefined && !httpUrl(item[key]))) return [];
     const items = parseStringArray(item.items);
-    return items.length ? [{ title: item.title, items, ...(item.project_key !== undefined ? { project_key: item.project_key } : {}) }] : [];
+    const urls = Object.fromEntries(WORK_GROUP_URL_KEYS.flatMap(key => item[key] !== undefined ? [[key, (item[key] as string).trim()]] : []));
+    return items.length ? [{ title: item.title, items, ...(item.project_key !== undefined ? { project_key: item.project_key } : {}), ...urls }] : [];
   });
 }
 

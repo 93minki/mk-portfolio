@@ -88,3 +88,10 @@ test("experience parsing keeps useful groups and requires evidence with every ac
   assert.deepEqual(parseWorkGroups("legacy plain text\nsecond line"), []);
   assert.deepEqual(parseAchievements("broken"), []);
 });
+
+test("work groups keep http(s) blog and GitHub links and reject unsafe ones", () => {
+  const linked = { title: "협업 개선", items: ["정리"], blog_url: "https://velog.io/@me/post", github_url: "https://github.com/me/repo" };
+  assert.deepEqual(parseWorkGroups([linked]), [linked]);
+  assert.deepEqual(parseWorkGroups([{ ...linked, blog_url: "javascript:alert(1)" }]), []);
+  assert.deepEqual(parseWorkGroups([{ ...linked, github_url: "" }]), []);
+});

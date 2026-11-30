@@ -26,6 +26,10 @@ export function prepareExperience(experience: Experience, projects: MainProject[
     title: group.title,
     items: group.items,
     projectId: group.project_key ? visibleProjects.get(group.project_key) : undefined,
+    links: [["블로그", group.blog_url], ["GitHub", group.github_url]].flatMap(([label, url]) => {
+      const href = safeHttpUrl(url);
+      return href ? [{ label: label as string, href }] : [];
+    }),
   }));
   return {
     id: experience.id,

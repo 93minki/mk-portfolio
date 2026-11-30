@@ -41,8 +41,8 @@ export default function ProjectCard({ project }: { project: MainProject }) {
         </ul>}
         {period && <p className="mb-3 text-[13px] text-secondary-foreground"><span className="sr-only">개발 기간: </span>{period}</p>}
         <div className="flex flex-wrap items-center gap-x-5 gap-y-1 border-t border-border pt-3">
-          <Link to={`/projects/${project.id}`} aria-label={`${project.title} 자세히 보기`} className="text-link">자세히 보기 <span aria-hidden="true">→</span></Link>
-          {[links.demo, links.github].map(link => link && <a key={link.label} href={link.href} target="_blank" rel="noopener noreferrer" aria-label={`${project.title} ${link.label} (새 탭)`} className="text-link">{link.label} <span aria-hidden="true">↗</span></a>)}
+          <Link to={`/projects/${project.id}`} aria-label={`${project.title} 자세히 보기`} className="text-link">자세히 보기</Link>
+          {[links.demo, links.github].map(link => link && <a key={link.label} href={link.href} target="_blank" rel="noopener noreferrer" aria-label={`${project.title} ${link.label} (새 탭)`} className="text-link">{link.label}</a>)}
         </div>
       </div>
     </article>

@@ -66,7 +66,7 @@ export default function ProjectDetail({ loaderData }: Route.ComponentProps) {
             </div>)}
           </dl>}
           {project.links.length > 0 && <div className="mt-6 flex flex-wrap gap-3">
-            {project.links.map(link => <a key={link.label} href={link.href} target="_blank" rel="noopener noreferrer" aria-label={`${link.label} (새 탭)`} className="contact-button">{link.label} <span aria-hidden="true">↗</span></a>)}
+            {project.links.map(link => <a key={link.label} href={link.href} target="_blank" rel="noopener noreferrer" aria-label={`${link.label} (새 탭)`} className="contact-button">{link.label}</a>)}
           </div>}
         </header>
         <div className="max-w-[800px]"><ProjectGallery key={JSON.stringify(project.images)} images={project.images} title={project.title} /></div>

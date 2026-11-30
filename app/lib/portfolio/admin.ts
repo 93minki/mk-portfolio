@@ -63,12 +63,22 @@ export function validateProject(values: FormValues, legacyCategory?: string) {
   try { structuredInput("diagrams", values.diagrams || ""); } catch (error) { errors.diagrams = (error as Error).message; }
   return errors;
 }
+function invalidWorkGroupUrl(text: string | undefined) {
+  try {
+    const raw: unknown = JSON.parse(text?.trim() || "[]");
+    return Array.isArray(raw) && raw.some(group => group && typeof group === "object" && ["blog_url", "github_url"].some(key => {
+      const url = (group as Record<string, unknown>)[key];
+      return url !== undefined && !safeHttpUrl(url);
+    }));
+  } catch { return false; }
+}
 export function validateExperience(values: FormValues, projectKeys: string[]) {
   const errors: FormValues = {};
   for (const [key, label] of [["company_name", "회사명"], ["position", "직무"], ["start_date", "시작일"]]) if (!values[key]?.trim()) errors[key] = `${label}을 입력하세요.`;
   dateErrors(errors, { ...values, end_date: values.is_current === "on" ? "" : values.end_date }, "start_date", "end_date", true);
   const order = orderError(values.order_index); if (order) errors.order_index = order;
   for (const key of ["achievements", "work_groups"] as const) {
+    if (key === "work_groups" && invalidWorkGroupUrl(values[key])) { errors[key] = "블로그·GitHub 링크는 http(s)로 시작하는 올바른 URL로 입력하세요."; continue; }
     try {
       structuredInput(key, values[key] || "");
       if (key === "work_groups" && parseWorkGroups(values[key]).some(group => group.project_key && !projectKeys.includes(group.project_key))) errors[key] = "관련 프로젝트가 존재하지 않습니다. 다른 프로젝트 또는 없음을 선택하세요.";

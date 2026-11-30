@@ -26,7 +26,8 @@ const diagrams = value => Array.isArray(value) && value.every(item => {
     item.columns.every(column => object(column) && nonempty(column.label) && steps(column.steps));
 });
 const workGroups = value => Array.isArray(value) && value.every(item => object(item) && nonempty(item.title) &&
-  strings(item.items) && item.items.length > 0 && (item.project_key === undefined || nonempty(item.project_key)));
+  strings(item.items) && item.items.length > 0 && (item.project_key === undefined || nonempty(item.project_key)) &&
+  ["blog_url", "github_url"].every(key => item[key] === undefined || (typeof item[key] === "string" && /^https?:\/\/\S+$/i.test(item[key]) && URL.canParse(item[key]))));
 const achievements = value => Array.isArray(value) && value.every(item => object(item) &&
   nonempty(item.label) && nonempty(item.value) && nonempty(item.evidence));
 const date = value => {
