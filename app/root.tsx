@@ -1,11 +1,11 @@
+import type { Route } from "./+types/root";
 import { env } from "~/lib/env.server";
 import { themeInitScript } from "~/hooks/useDarkMode";
-import type { LinksFunction } from "react-router";
 import { Links, Meta, Outlet, Scripts, ScrollRestoration, useRouteLoaderData } from "react-router";
 
 import "./tailwind.css";
 
-export const links: LinksFunction = () => [
+export const links: Route.LinksFunction = () => [
   { rel: "preconnect", href: "https://fonts.googleapis.com" },
   {
     rel: "preconnect",

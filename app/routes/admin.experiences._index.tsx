@@ -1,4 +1,5 @@
-import { Form, Link, redirect, useActionData, useLoaderData, useNavigation, useSearchParams, type ActionFunctionArgs, type LoaderFunctionArgs } from "react-router";
+import type { Route } from "./+types/admin.experiences._index";
+import { Form, Link, redirect, useNavigation, useSearchParams } from "react-router";
 import { useMemo } from "react";
 import { db } from "~/lib/db.server";
 import { requireAdmin } from "~/utils/auth";
@@ -9,7 +10,7 @@ import { formatExperiencePeriod } from "~/lib/portfolio/main";
 import { Feedback, Field, Input, Section, Submit, buttonClass, inputClass } from "~/components/admin/FormFields";
 import ExperienceRows, { type RelatedProject } from "~/components/admin/ExperienceRows";
 
-export const loader = async ({ request }: LoaderFunctionArgs) => {
+export const loader = async ({ request }: Route.LoaderArgs) => {
   await requireAdmin(request);
   const id = new URL(request.url).searchParams.get("edit");
   return {
@@ -18,7 +19,7 @@ export const loader = async ({ request }: LoaderFunctionArgs) => {
     projects: db.prepare("SELECT content_key, title FROM projects WHERE content_key IS NOT NULL ORDER BY title").all() as RelatedProject[],
   };
 };
-export const action = async ({ request }: ActionFunctionArgs) => {
+export const action = async ({ request }: Route.ActionArgs) => {
   await requireAdmin(request);
   const values = readForm(await request.formData());
   const action = values._action;
@@ -41,9 +42,8 @@ export const action = async ({ request }: ActionFunctionArgs) => {
     return redirect(`/admin/experiences?saved=${Date.now()}`);
   } catch { return { error: "경력 저장 중 오류가 발생했습니다.", values }; }
 };
-export default function Experiences() {
-  const { experiences, editing, projects } = useLoaderData<typeof loader>();
-  const actionData = useActionData<typeof action>();
+export default function Experiences({ loaderData, actionData }: Route.ComponentProps) {
+  const { experiences, editing, projects } = loaderData;
   const [params] = useSearchParams();
   const saved = params.get("saved");
   const result = useMemo(() => actionData || (saved ? { success: true } : undefined), [actionData, saved]);

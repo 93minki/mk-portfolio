@@ -1,17 +1,18 @@
+import type { Route } from "./+types/admin.projects._index";
 import { useMemo } from "react";
 import { db } from "~/lib/db.server";
-import { Link, useFetcher, useLoaderData, useSearchParams, type ActionFunctionArgs, type LoaderFunctionArgs } from "react-router";
+import { Link, useFetcher, useSearchParams } from "react-router";
 import type { Project } from "~/types/project";
 import { requireAdmin } from "~/utils/auth";
 import { orderError } from "~/lib/portfolio/admin";
 import { getDisplayGroupLabel, getProjectStatusLabel, getProjectCategoryLabel } from "~/lib/portfolio/project";
 import { Feedback, buttonClass, inputClass } from "~/components/admin/FormFields";
 
-export const loader = async ({ request }: LoaderFunctionArgs) => {
+export const loader = async ({ request }: Route.LoaderArgs) => {
   await requireAdmin(request);
   return { projects: db.prepare("SELECT * FROM projects ORDER BY order_index, id").all() as Project[] };
 };
-export const action = async ({ request }: ActionFunctionArgs) => {
+export const action = async ({ request }: Route.ActionArgs) => {
   await requireAdmin(request);
   const form = await request.formData();
   const id = form.get("projectId")?.toString() || "";
@@ -29,8 +30,8 @@ export const action = async ({ request }: ActionFunctionArgs) => {
     return { success: true };
   } catch { return { error: "프로젝트 처리 중 오류가 발생했습니다." }; }
 };
-export default function AdminProjects() {
-  const { projects } = useLoaderData<typeof loader>();
+export default function AdminProjects({ loaderData }: Route.ComponentProps) {
+  const { projects } = loaderData;
   const fetcher = useFetcher<typeof action>();
   const [params] = useSearchParams();
   const saved = params.get("saved") === "1";

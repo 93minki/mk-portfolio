@@ -1,9 +1,9 @@
+import type { Route } from "./+types/admin._index";
 import { db } from "~/lib/db.server";
-import type { ActionFunctionArgs, LoaderFunctionArgs, MetaFunction } from "react-router";
-import { redirect , Link, useLoaderData } from "react-router";
+import { redirect, Link } from "react-router";
 import { logoutAdmin, requireAdmin } from "~/utils/auth";
 
-export const meta: MetaFunction = () => {
+export const meta = () => {
   return [
     { title: "관리자 대시보드" },
     {
@@ -14,7 +14,7 @@ export const meta: MetaFunction = () => {
   ];
 };
 
-export const loader = async ({ request }: LoaderFunctionArgs) => {
+export const loader = async ({ request }: Route.LoaderArgs) => {
   await requireAdmin(request);
   const projectsCount = db.prepare("SELECT COUNT(*) as count FROM projects").get() as { count: number };
   const skillsCount = db.prepare("SELECT COUNT(*) as count FROM skills").get() as { count: number };
@@ -32,7 +32,7 @@ export const loader = async ({ request }: LoaderFunctionArgs) => {
   };
 };
 
-export const action = async ({ request }: ActionFunctionArgs) => {
+export const action = async ({ request }: Route.ActionArgs) => {
   await requireAdmin(request);
   const formData = await request.formData();
   const action = formData.get("_action");
@@ -47,8 +47,8 @@ export const action = async ({ request }: ActionFunctionArgs) => {
   return null;
 };
 
-export default function AdminIndex() {
-  const { stats } = useLoaderData<typeof loader>();
+export default function AdminIndex({ loaderData }: Route.ComponentProps) {
+  const { stats } = loaderData;
 
   const menuItems = [
     { title: "프로젝트 관리", description: "포트폴리오 프로젝트 추가, 수정, 삭제", href: "/admin/projects", icon: "📁", counts: [{ label: "전체", value: stats.totalProjects }, { label: "메인 노출", value: stats.featuredProjects }] },

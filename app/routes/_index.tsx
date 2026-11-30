@@ -1,7 +1,6 @@
+import type { Route } from "./+types/_index";
 import { db } from "~/lib/db.server";
 import { getProfileImageVersion } from "~/lib/profile-image.server";
-import type { MetaFunction } from "react-router";
-import { useLoaderData } from "react-router";
 import ExperienceCard from "~/components/experience/ExperienceCard";
 import SkillGroups from "~/components/skills/SkillGroups";
 import ProjectCard, { ProjectListItem } from "~/components/ui/ProjectCard";
@@ -27,7 +26,7 @@ type PersonalInfoData = PortfolioSectionTexts & {
   velog?: string;
 };
 
-export const meta: MetaFunction<typeof loader> = ({ loaderData }) => {
+export const meta = ({ loaderData }: Route.MetaArgs) => {
   const info = loaderData?.personalInfo;
   const title = [info?.name, info?.title].filter(Boolean).join(" - ") || "개발자 포트폴리오";
   const description = info?.bio || "경력과 기술, 프로젝트를 소개합니다.";
@@ -100,8 +99,8 @@ function ContactLinks({ info, primary = false }: { info: PersonalInfoData; prima
   ));
 }
 
-export default function Index() {
-  const { personalInfo, projects, experiences, skillSections, heroKeywords, velogPosts, profileImageVersion } = useLoaderData<typeof loader>();
+export default function Index({ loaderData }: Route.ComponentProps) {
+  const { personalInfo, projects, experiences, skillSections, heroKeywords, velogPosts, profileImageVersion } = loaderData;
   const heroTitle = personalInfo.hero_title || (personalInfo.name ? `안녕하세요, ${personalInfo.name}입니다` : "포트폴리오");
   const projectGroups = (["professional", "personal", "research_other"] as const).map(group => ({
     group,

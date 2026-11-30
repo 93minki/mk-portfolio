@@ -1,30 +1,23 @@
+import type { Route } from "./+types/admin.personalInfo._index";
 import { useMemo, useState, type ReactNode } from "react";
 import Toast, { type Notice } from "~/components/admin/Toast";
 import { db } from "~/lib/db.server";
 import { getProfileImageVersion, removeProfileImage, saveProfileImage } from "~/lib/profile-image.server";
-import { ActionFunctionArgs, LoaderFunctionArgs, Form, Link, useActionData, useLoaderData, useNavigation } from "react-router";
+import { Form, Link, useNavigation } from "react-router";
 import type { PersonalInfo } from "~/types/personal_info";
 
 import { requireAdmin } from "~/utils/auth";
-import { readForm, splitEntries, SECTION_FIELDS, validatePersonalInfo, type FormValues } from "~/lib/portfolio/admin";
+import { readForm, splitEntries, SECTION_FIELDS, validatePersonalInfo } from "~/lib/portfolio/admin";
 import { parseHeroKeywords } from "~/lib/portfolio/parsers";
 import { safeHttpUrl } from "~/lib/portfolio/project";
 
 const INFO_FIELDS = ["name", "title", "hero_title", "bio", "email", "github", "velog", "location", "hero_keywords", ...SECTION_FIELDS.flatMap(([key]) => [`section_${key}_title`, `section_${key}_subtitle`])];
 
-export const loader = async ({ request }: LoaderFunctionArgs) => {
+export const loader = async ({ request }: Route.LoaderArgs) => {
   await requireAdmin(request);
   const rows = db.prepare("SELECT * FROM personal_info").all() as PersonalInfo[];
   const personalInfo = Object.fromEntries(rows.map((row) => [row.key, row.value])) as Record<string, string>;
   return { personalInfo, profileImageVersion: getProfileImageVersion() };
-};
-
-type ActionData = {
-  success?: boolean;
-  error?: string;
-  values?: FormValues;
-  errors?: FormValues;
-  action?: "save-info" | "upload-image" | "remove-image";
 };
 
 const upsertInfo = db.transaction((formData: FormData) => {
@@ -38,7 +31,7 @@ const upsertInfo = db.transaction((formData: FormData) => {
   }
 });
 
-export const action = async ({ request }: ActionFunctionArgs): Promise<ActionData> => {
+export const action = async ({ request }: Route.ActionArgs) => {
   await requireAdmin(request);
   const formData = await request.formData();
   const values = readForm(formData);
@@ -49,17 +42,17 @@ export const action = async ({ request }: ActionFunctionArgs): Promise<ActionDat
       const errors = validatePersonalInfo(values);
       if (Object.keys(errors).length) return { error: Object.values(errors).join(" "), errors, values };
       upsertInfo(formData);
-      return { success: true, action };
+      return { success: true, action: "save-info" as const };
     }
     if (action === "upload-image") {
       const file = formData.get("image");
       if (!(file instanceof File)) return { error: "이미지 파일을 선택하세요." };
       const error = await saveProfileImage(file);
-      return error ? { error } : { success: true, action };
+      return error ? { error } : { success: true, action: "upload-image" as const };
     }
     if (action === "remove-image") {
       removeProfileImage();
-      return { success: true, action };
+      return { success: true, action: "remove-image" as const };
     }
     return { error: "올바르지 않은 요청입니다." };
   } catch {
@@ -117,9 +110,8 @@ function CurrentLink({ href, value }: { href?: string; value?: string }) {
   );
 }
 
-export default function PersonalInfoPage() {
-  const { personalInfo: loadedInfo, profileImageVersion } = useLoaderData<typeof loader>();
-  const actionData = useActionData<ActionData>();
+export default function PersonalInfoPage({ loaderData, actionData }: Route.ComponentProps) {
+  const { personalInfo: loadedInfo, profileImageVersion } = loaderData;
   const personalInfo = actionData?.values ? { ...loadedInfo, ...actionData.values } : loadedInfo;
   const busy = useNavigation().state !== "idle";
   const [hero, setHero] = useState(personalInfo.hero_title || "");

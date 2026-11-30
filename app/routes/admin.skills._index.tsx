@@ -1,5 +1,6 @@
+import type { Route } from "./+types/admin.skills._index";
 import { useMemo } from "react";
-import { Form, Link, redirect, useActionData, useLoaderData, useNavigation, useSearchParams, type ActionFunctionArgs, type LoaderFunctionArgs } from "react-router";
+import { Form, Link, redirect, useNavigation, useSearchParams } from "react-router";
 import { db } from "~/lib/db.server";
 import { requireAdmin } from "~/utils/auth";
 import type { Skill, SkillGroup } from "~/types/skill";
@@ -7,7 +8,7 @@ import { SKILL_CATEGORIES } from "~/utils/categories";
 import { readForm, validateSkill, validateSkillGroup } from "~/lib/portfolio/admin";
 import { Feedback, Field, Input, Select, Section, Submit, buttonClass, inputClass } from "~/components/admin/FormFields";
 
-export const loader = async ({ request }: LoaderFunctionArgs) => {
+export const loader = async ({ request }: Route.LoaderArgs) => {
   await requireAdmin(request);
   const params = new URL(request.url).searchParams;
   return {
@@ -17,7 +18,7 @@ export const loader = async ({ request }: LoaderFunctionArgs) => {
     editingGroup: params.get("group") ? db.prepare("SELECT * FROM skill_groups WHERE id = ?").get(params.get("group")) as SkillGroup | undefined : null,
   };
 };
-export const action = async ({ request }: ActionFunctionArgs) => {
+export const action = async ({ request }: Route.ActionArgs) => {
   await requireAdmin(request);
   const values = readForm(await request.formData());
   const action = values._action;
@@ -53,9 +54,8 @@ export const action = async ({ request }: ActionFunctionArgs) => {
     return redirect(`/admin/skills?saved=${Date.now()}`);
   } catch { return { error: "기술 정보 저장 중 오류가 발생했습니다.", values }; }
 };
-export default function Skills() {
-  const { skills, groups, editing, editingGroup } = useLoaderData<typeof loader>();
-  const actionData = useActionData<typeof action>();
+export default function Skills({ loaderData, actionData }: Route.ComponentProps) {
+  const { skills, groups, editing, editingGroup } = loaderData;
   const [params] = useSearchParams();
   const saved = params.get("saved");
   const result = useMemo(() => actionData || (saved ? { success: true } : undefined), [actionData, saved]);

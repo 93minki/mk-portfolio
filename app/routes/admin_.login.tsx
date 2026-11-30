@@ -1,23 +1,17 @@
-import type { ActionFunctionArgs, LoaderFunctionArgs, MetaFunction } from "react-router";
-import { data, Form, redirect, useActionData } from "react-router";
+import type { Route } from "./+types/admin_.login";
+import { data, Form, redirect } from "react-router";
 import { isAdminLoggedIn, loginAdmin } from "~/utils/auth";
 
-type ActionData = {
-  error?: string;
-};
+export const meta: Route.MetaFunction = () => [
+  { title: "관리자 로그인" },
+  {
+    name: "description",
+    content: "포트폴리오 관리 페이지 접근을 위한 관리자 로그인",
+  },
+  { name: "robots", content: "noindex, nofollow" },
+];
 
-export const meta: MetaFunction = () => {
-  return [
-    { title: "관리자 로그인" },
-    {
-      name: "description",
-      content: "포트폴리오 관리 페이지 접근을 위한 관리자 로그인",
-    },
-    { name: "robots", content: "noindex, nofollow" },
-  ];
-};
-
-export const loader = async ({ request }: LoaderFunctionArgs) => {
+export const loader = async ({ request }: Route.LoaderArgs) => {
   // 이미 로그인되어 있으면 관리자 대시보드로 리디렉션
   const isLoggedIn = await isAdminLoggedIn(request);
   if (isLoggedIn) {
@@ -27,7 +21,7 @@ export const loader = async ({ request }: LoaderFunctionArgs) => {
   return null;
 };
 
-export const action = async ({ request }: ActionFunctionArgs) => {
+export const action = async ({ request }: Route.ActionArgs) => {
   const formData = await request.formData();
   const password = formData.get("password")?.toString();
 
@@ -61,9 +55,7 @@ export const action = async ({ request }: ActionFunctionArgs) => {
   return { error: "알 수 없는 오류가 발생했습니다." };
 };
 
-export default function AdminLogin() {
-  const actionData = useActionData<ActionData>();
-
+export default function AdminLogin({ actionData }: Route.ComponentProps) {
   return (
     <div className="min-h-screen bg-gray-50 dark:bg-gray-900 flex flex-col justify-center py-12 sm:px-6 lg:px-8 transition-colors">
       <div className="sm:mx-auto sm:w-full sm:max-w-md">

@@ -1,13 +1,13 @@
+import type { Route } from "./+types/projects.$id";
 import { db } from "~/lib/db.server";
-import type { LoaderFunctionArgs, MetaFunction } from "react-router";
-import { Link, useLoaderData } from "react-router";
+import { Link } from "react-router";
 import SiteHeader from "~/components/ui/SiteHeader";
 import ProjectArticle from "~/components/project/ProjectArticle";
 import ProjectGallery from "~/components/project/ProjectGallery";
 import { prepareProjectDetail, type DetailProjectRow } from "~/lib/portfolio/detail";
 import "~/components/project/project.css";
 
-export const loader = async ({ params }: LoaderFunctionArgs) => {
+export const loader = async ({ params }: Route.LoaderArgs) => {
   const { id } = params;
   if (!id || !/^\d+$/.test(id) || !Number.isSafeInteger(Number(id))) {
     throw new Response("프로젝트를 찾을 수 없습니다", { status: 404 });
@@ -26,7 +26,7 @@ export const loader = async ({ params }: LoaderFunctionArgs) => {
   return { project: prepareProjectDetail(row), ownerName: owner?.value || "포트폴리오" };
 };
 
-export const meta: MetaFunction<typeof loader> = ({ loaderData }) => {
+export const meta = ({ loaderData }: Route.MetaArgs) => {
   if (!loaderData) return [
     { title: "프로젝트를 찾을 수 없습니다" },
     { name: "description", content: "요청하신 프로젝트를 찾을 수 없습니다." },
@@ -44,8 +44,8 @@ export const meta: MetaFunction<typeof loader> = ({ loaderData }) => {
   ];
 };
 
-export default function ProjectDetail() {
-  const { project, ownerName } = useLoaderData<typeof loader>();
+export default function ProjectDetail({ loaderData }: Route.ComponentProps) {
+  const { project, ownerName } = loaderData;
   const metadata = [["역할", project.role], ["개발 기간", project.period], ["상태", project.statusLabel]];
   return <div className="min-h-screen bg-background text-foreground">
     <SiteHeader ownerName={ownerName} />
