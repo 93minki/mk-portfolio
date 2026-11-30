@@ -89,7 +89,8 @@ SQLite 파일은 기본적으로 `data/portfolio.sqlite`에 생성되며 `DATABA
 ### 포트폴리오 콘텐츠 반영 및 복구
 
 앱 시작 시 기존 열과 데이터를 유지하며 스키마 버전을 올립니다. 개인 콘텐츠는 자동 반영하지 않습니다.
-`content/portfolio-renewal.json`을 검토한 뒤 아래 순서로 실행합니다. 로컬에서는 동일한 옵션으로
+평소 콘텐츠는 관리자 화면에서 수정합니다. 여러 항목을 한 번에 반영해야 할 때만 콘텐츠 JSON을 준비해 아래 순서로 실행합니다.
+재적용하면 관리자에서 수정한 값이 JSON 값으로 덮어써지므로 먼저 dry-run 결과를 확인합니다. 로컬에서는 동일한 옵션으로
 `npm run db:backup -- ...`, `npm run portfolio:content -- ...`을 사용할 수 있습니다.
 테스트는 Node.js 24의 TypeScript 타입 제거 기능을 사용하며 `npm run check`로 전체 검사를 실행합니다.
 
@@ -102,13 +103,13 @@ docker compose exec app node scripts/db-backup.mjs --db /data/portfolio.sqlite -
 docker compose cp app:/data/before-renewal.sqlite ../before-renewal.sqlite
 
 # 2. 스키마와 콘텐츠 변경 예정 내역 검토 (원본에 쓰지 않음; 기본 동작)
-docker compose exec app node scripts/portfolio-content-update.mjs --db /data/portfolio.sqlite --dry-run
+docker compose exec app node scripts/portfolio-content-update.mjs --db /data/portfolio.sqlite --content /data/content.json --dry-run
 
 # 3. 승인한 콘텐츠 적용 (마이그레이션 포함, 전체 트랜잭션)
-docker compose exec app node scripts/portfolio-content-update.mjs --db /data/portfolio.sqlite --apply
+docker compose exec app node scripts/portfolio-content-update.mjs --db /data/portfolio.sqlite --content /data/content.json --apply
 ```
 
-`--content <json>`으로 다른 파일을 지정할 수 있습니다. 출력은 대상 인덱스·ID, created/updated(필드)/unchanged/skipped이며,
+`--content <json>`은 필수입니다(예: `docker compose cp content.json app:/data/content.json`). 출력은 대상 인덱스·ID, created/updated(필드)/unchanged/skipped이며,
 충돌은 conflict와 실패 종료 코드로 보고합니다. 기존 값·BLOB은 출력하지 않습니다. 미매칭 경력과 생성 허용이 없는 프로젝트는
 건너뛰므로 결과를 확인합니다. `skill_groups`를 지정하면 미선정 기술의 그룹 연결만 해제하며 삭제하지 않습니다.
 근거 없는 성과나 잘못된 구조는 반영을 거부합니다. 재실행은 기존 ID로 매칭하며 변경이 없으면 쓰지 않습니다.

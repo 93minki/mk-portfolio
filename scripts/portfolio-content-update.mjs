@@ -223,10 +223,10 @@ export async function updatePortfolio({ dbPath, content, apply = false }) {
 if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
   try {
     const options = parseOptions(process.argv.slice(2), ["--db", "--content"], ["--apply", "--dry-run"]);
-    if (!options["--db"] || (options["--apply"] && options["--dry-run"])) throw new ContentError("Use --db <existing-file> and at most one of --dry-run / --apply.");
+    if (!options["--db"] || !options["--content"] || (options["--apply"] && options["--dry-run"])) throw new ContentError("Use --db <existing-file> --content <json> and at most one of --dry-run / --apply.");
     let content;
     try {
-      content = JSON.parse(readFileSync(options["--content"] ?? new URL("../content/portfolio-renewal.json", import.meta.url), "utf8"));
+      content = JSON.parse(readFileSync(options["--content"], "utf8"));
     } catch {
       throw new ContentError("Content file cannot be read or is not valid JSON.");
     }
