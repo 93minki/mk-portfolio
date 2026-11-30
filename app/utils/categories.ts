@@ -9,6 +9,7 @@ export interface CategoryConfig {
  * 다른 개발자들이 자신의 상황에 맞게 쉽게 수정할 수 있도록 상수로 관리
  */
 export const PROJECT_CATEGORIES: CategoryConfig[] = [
+  { value: "research", label: "사내 연구", description: "사내 기술 연구 프로젝트" },
   {
     value: "personal",
     label: "개인 프로젝트",

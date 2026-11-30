@@ -1,13 +1,19 @@
-import { useMemo, type ReactNode } from "react";
+import { useMemo, useState, type ReactNode } from "react";
 import Toast, { type Notice } from "~/components/admin/Toast";
 import { db } from "~/lib/db.server";
 import { getProfileImageVersion, removeProfileImage, saveProfileImage } from "~/lib/profile-image.server";
-import { ActionFunctionArgs, Form, Link, useActionData, useLoaderData } from "react-router";
+import { ActionFunctionArgs, LoaderFunctionArgs, Form, Link, useActionData, useLoaderData, useNavigation } from "react-router";
 import type { PersonalInfo } from "~/types/personal_info";
 
-const INFO_FIELDS = ["name", "title", "hero_title", "bio", "email", "github", "velog", "location"] as const;
+import { requireAdmin } from "~/utils/auth";
+import { readForm, splitEntries, SECTION_FIELDS, validatePersonalInfo, type FormValues } from "~/lib/portfolio/admin";
+import { parseHeroKeywords } from "~/lib/portfolio/parsers";
+import { safeHttpUrl } from "~/lib/portfolio/project";
 
-export const loader = async () => {
+const INFO_FIELDS = ["name", "title", "hero_title", "bio", "email", "github", "velog", "location", "hero_keywords", ...SECTION_FIELDS.flatMap(([key]) => [`section_${key}_title`, `section_${key}_subtitle`])];
+
+export const loader = async ({ request }: LoaderFunctionArgs) => {
+  await requireAdmin(request);
   const rows = db.prepare("SELECT * FROM personal_info").all() as PersonalInfo[];
   const personalInfo = Object.fromEntries(rows.map((row) => [row.key, row.value])) as Record<string, string>;
   return { personalInfo, profileImageVersion: getProfileImageVersion() };
@@ -16,6 +22,8 @@ export const loader = async () => {
 type ActionData = {
   success?: boolean;
   error?: string;
+  values?: FormValues;
+  errors?: FormValues;
   action?: "save-info" | "upload-image" | "remove-image";
 };
 
@@ -26,16 +34,20 @@ const upsertInfo = db.transaction((formData: FormData) => {
     ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = CURRENT_TIMESTAMP
   `);
   for (const field of INFO_FIELDS) {
-    statement.run(field, (formData.get(field)?.toString() || "").replace(/\r\n?/g, "\n"));
+    if (formData.has(field)) statement.run(field, field === "hero_keywords" ? JSON.stringify(splitEntries(String(formData.get(field) || ""), true)) : String(formData.get(field) || "").replace(/\r\n?/g, "\n"));
   }
 });
 
 export const action = async ({ request }: ActionFunctionArgs): Promise<ActionData> => {
+  await requireAdmin(request);
   const formData = await request.formData();
+  const values = readForm(formData);
   const action = formData.get("_action");
 
   try {
     if (action === "save-info") {
+      const errors = validatePersonalInfo(values);
+      if (Object.keys(errors).length) return { error: Object.values(errors).join(" "), errors, values };
       upsertInfo(formData);
       return { success: true, action };
     }
@@ -51,7 +63,7 @@ export const action = async ({ request }: ActionFunctionArgs): Promise<ActionDat
     }
     return { error: "올바르지 않은 요청입니다." };
   } catch {
-    return { error: "개인정보 업데이트 중 오류가 발생했습니다." };
+    return { error: "개인정보 업데이트 중 오류가 발생했습니다.", values };
   }
 };
 
@@ -74,13 +86,14 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
   );
 }
 
-function Field({ id, label, children, hint }: { id: string; label: string; children: ReactNode; hint?: ReactNode }) {
+function Field({ id, label, children, hint, error }: { id: string; label: string; children: ReactNode; hint?: ReactNode; error?: string }) {
   return (
     <div>
       <label htmlFor={id} className={labelClass}>
         {label}
       </label>
       {children}
+      {error && <p id={`${id}-error`} className="mt-2 text-sm text-red-600 dark:text-red-400">{error}</p>}
       {hint && <p className="mt-2 text-sm text-gray-500 dark:text-gray-400">{hint}</p>}
     </div>
   );
@@ -89,6 +102,7 @@ function Field({ id, label, children, hint }: { id: string; label: string; child
 function CurrentLink({ href, value }: { href?: string; value?: string }) {
   if (!value) return <>현재: 설정 안 됨</>;
   const external = !href?.startsWith("mailto:");
+  if (external && !safeHttpUrl(href)) return <>현재: {value}</>;
   return (
     <>
       현재:{" "}
@@ -104,8 +118,11 @@ function CurrentLink({ href, value }: { href?: string; value?: string }) {
 }
 
 export default function PersonalInfoPage() {
-  const { personalInfo, profileImageVersion } = useLoaderData<typeof loader>();
+  const { personalInfo: loadedInfo, profileImageVersion } = useLoaderData<typeof loader>();
   const actionData = useActionData<ActionData>();
+  const personalInfo = actionData?.values ? { ...loadedInfo, ...actionData.values } : loadedInfo;
+  const busy = useNavigation().state !== "idle";
+  const [hero, setHero] = useState(personalInfo.hero_title || "");
   const notice = useMemo<Notice | null>(() => {
     if (actionData?.success && actionData.action) return { tone: "success", message: SUCCESS_MESSAGES[actionData.action] };
     if (actionData?.error) return { tone: "error", message: actionData.error };
@@ -117,7 +134,7 @@ export default function PersonalInfoPage() {
 
   return (
     <div className="p-6 max-w-3xl mx-auto">
-      <div className="flex items-center justify-between mb-6">
+      <div className="flex flex-wrap items-center justify-between gap-4 mb-6">
         <div>
           <h1 className="text-3xl font-bold text-gray-900 mb-2 dark:text-white">개인정보 관리</h1>
           <p className="text-gray-600 dark:text-gray-400">포트폴리오 개인정보를 관리하세요</p>
@@ -160,7 +177,7 @@ export default function PersonalInfoPage() {
                   />
                 </Field>
                 <button
-                  type="submit"
+                  type="submit" disabled={busy}
                   className="inline-flex items-center px-4 py-2 rounded-md text-sm font-medium text-white bg-blue-600 hover:bg-blue-700"
                 >
                   이미지 업로드
@@ -170,7 +187,7 @@ export default function PersonalInfoPage() {
                 <Form method="post">
                   <input type="hidden" name="_action" value="remove-image" />
                   <button
-                    type="submit"
+                    type="submit" disabled={busy}
                     className="text-sm text-red-600 dark:text-red-400 hover:text-red-800 dark:hover:text-red-300"
                     onClick={(e) => {
                       if (!confirm("프로필 이미지를 삭제하시겠습니까?")) e.preventDefault();
@@ -190,19 +207,22 @@ export default function PersonalInfoPage() {
           <Section title="소개 문구">
             <Field
               id="hero_title"
-              label="타이틀"
-              hint="비워두면 기본 문구가 표시됩니다. 타이틀 안의 이름은 강조 색으로 표시됩니다."
+              label="Hero 제목"
+              hint="줄바꿈으로 두 줄 제목을 구성하세요. 모바일에서는 자연스럽게 더 줄바꿈됩니다."
             >
-              <input
-                type="text"
+              <textarea
+                rows={2}
                 id="hero_title"
                 name="hero_title"
-                defaultValue={personalInfo.hero_title || ""}
+                value={hero}
+                onChange={event => setHero(event.target.value)}
                 className={inputClass}
                 placeholder={defaultHeroTitle}
               />
             </Field>
-            <Field id="bio" label="서브타이틀">
+            <div className="rounded-lg border border-border bg-surface-subtle p-4 text-center text-foreground"><p className="mb-2 text-sm text-secondary-foreground">Hero 미리보기</p><p className="whitespace-pre-line wrap-anywhere text-2xl font-bold">{hero || defaultHeroTitle}</p></div>
+            <Field id="hero_keywords" label="핵심 키워드" hint="한 줄에 하나씩 입력하세요."><textarea id="hero_keywords" name="hero_keywords" rows={3} defaultValue={actionData?.values?.hero_keywords ?? parseHeroKeywords(loadedInfo.hero_keywords).join("\n")} className={inputClass} /></Field>
+            <Field id="bio" label="소개">
               <textarea
                 id="bio"
                 name="bio"
@@ -215,17 +235,17 @@ export default function PersonalInfoPage() {
           </Section>
 
           <Section title="기본 정보">
-            <Field id="name" label="이름 *">
-              <input type="text" id="name" name="name" defaultValue={name} className={inputClass} placeholder="김민기" required />
+            <Field error={actionData?.errors?.name} id="name" label="이름 *">
+              <input type="text" id="name" name="name" aria-invalid={!!actionData?.errors?.name} aria-describedby={actionData?.errors?.name ? "name-error" : undefined} defaultValue={name} className={inputClass} placeholder="이름" required />
             </Field>
-            <Field id="title" label="직책">
+            <Field id="title" label="직무">
               <input
                 type="text"
                 id="title"
                 name="title"
                 defaultValue={personalInfo.title || ""}
                 className={inputClass}
-                placeholder="Frontend Developer"
+                placeholder="직무를 입력하세요"
               />
             </Field>
             <Field id="location" label="위치">
@@ -240,32 +260,40 @@ export default function PersonalInfoPage() {
             </Field>
           </Section>
 
+          <Section title="섹션 제목·소개">
+            {SECTION_FIELDS.map(([key, label]) => <div key={key} className="space-y-4">
+              <Field id={`section_${key}_title`} label={`${label} 섹션 제목`}><input id={`section_${key}_title`} name={`section_${key}_title`} defaultValue={personalInfo[`section_${key}_title`] || ""} className={inputClass} /></Field>
+              <Field id={`section_${key}_subtitle`} label={`${label} 섹션 소개`}><textarea id={`section_${key}_subtitle`} name={`section_${key}_subtitle`} defaultValue={personalInfo[`section_${key}_subtitle`] || ""} className={inputClass} /></Field>
+            </div>)}
+          </Section>
           <Section title="연락처·링크">
-            <Field id="email" label="이메일" hint={<CurrentLink href={`mailto:${personalInfo.email}`} value={personalInfo.email} />}>
+            <Field error={actionData?.errors?.email} id="email" label="이메일" hint={<CurrentLink href={`mailto:${personalInfo.email}`} value={personalInfo.email} />}>
               <input
                 type="email"
                 id="email"
-                name="email"
+                name="email" aria-invalid={!!actionData?.errors?.email} aria-describedby={actionData?.errors?.email ? "email-error" : undefined}
                 defaultValue={personalInfo.email || ""}
                 className={inputClass}
                 placeholder="your-email@example.com"
               />
             </Field>
-            <Field id="github" label="GitHub URL" hint={<CurrentLink href={personalInfo.github} value={personalInfo.github} />}>
+            <Field error={actionData?.errors?.github} id="github" label="GitHub URL" hint={<CurrentLink href={personalInfo.github} value={personalInfo.github} />}>
               <input
                 type="url"
+                pattern="[hH][tT][tT][pP][sS]?://.+"
                 id="github"
-                name="github"
+                name="github" aria-invalid={!!actionData?.errors?.github} aria-describedby={actionData?.errors?.github ? "github-error" : undefined}
                 defaultValue={personalInfo.github || ""}
                 className={inputClass}
                 placeholder="https://github.com/username"
               />
             </Field>
-            <Field id="velog" label="Velog URL" hint={<CurrentLink href={personalInfo.velog} value={personalInfo.velog} />}>
+            <Field error={actionData?.errors?.velog} id="velog" label="Velog URL" hint={<CurrentLink href={personalInfo.velog} value={personalInfo.velog} />}>
               <input
                 type="url"
+                pattern="[hH][tT][tT][pP][sS]?://.+"
                 id="velog"
-                name="velog"
+                name="velog" aria-invalid={!!actionData?.errors?.velog} aria-describedby={actionData?.errors?.velog ? "velog-error" : undefined}
                 defaultValue={personalInfo.velog || ""}
                 className={inputClass}
                 placeholder="https://velog.io/@username"
@@ -275,7 +303,7 @@ export default function PersonalInfoPage() {
 
           <div className="flex justify-end">
             <button
-              type="submit"
+              type="submit" disabled={busy}
               className="inline-flex items-center px-6 py-3 border border-transparent text-base font-medium rounded-md text-white bg-blue-600 hover:bg-blue-700 focus:outline-hidden focus:ring-2 focus:ring-offset-2 focus:ring-blue-500"
             >
               개인정보 수정하기

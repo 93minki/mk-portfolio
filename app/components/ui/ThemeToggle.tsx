@@ -6,7 +6,7 @@ export default function ThemeToggle() {
   // 서버사이드 렌더링 중에는 아이콘을 표시하지 않음 (hydration 불일치 방지)
   if (!mounted) {
     return (
-      <button className="p-2 rounded-lg border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 hover:bg-gray-50 dark:hover:bg-gray-700 transition-colors">
+      <button type="button" disabled aria-label="테마 전환" className="flex size-11 shrink-0 items-center justify-center rounded-lg border border-border bg-surface text-foreground">
         <div className="w-5 h-5" /> {/* 플레이스홀더 */}
       </button>
     );
@@ -59,8 +59,9 @@ export default function ThemeToggle() {
 
   return (
     <button
+      type="button"
       onClick={toggleTheme}
-      className="p-2 rounded-lg border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 hover:bg-gray-50 dark:hover:bg-gray-700 transition-colors text-gray-700 dark:text-gray-300"
+      className="flex size-11 shrink-0 items-center justify-center rounded-lg border border-border bg-surface text-foreground transition-colors hover:bg-surface-hover"
       title={getLabel()}
       aria-label={getLabel()}
     >

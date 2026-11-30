@@ -10,4 +10,8 @@ export interface Experience {
   order_index: number;
   created_at: string;
   updated_at: string;
+  summary?: string | null;
+  work_groups?: string | null;
+  achievements?: string | null;
+  tech_tags?: string | null;
 }

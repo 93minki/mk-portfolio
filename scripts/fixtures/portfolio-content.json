@@ -1,0 +1,11 @@
+{
+  "version": 1,
+  "personal_info": { "title": "개발자", "hero_keywords": ["설계", "검증"] },
+  "experiences": [{ "match_company": ["Example Studio"], "company_name": "Sample Studio", "summary": "샘플 업무", "work_groups": [{"title": "구현", "items": ["샘플 기능 개발"], "project_key": "sample-project"}], "achievements": [{"label": "샘플 검증", "value": "1회", "evidence": "가상 테스트 기록"}], "tech_tags": ["TypeScript"] }],
+  "skill_groups": [{ "group_key": "sample-core", "label": "기본 기술", "tier": "core", "description": "샘플 활용 경험", "order_index": 0, "skills": [{"name": "Sample Query", "aliases": ["Legacy Query"], "icon_name": "ignored-existing-icon"}, {"name": "Sample Language", "icon_name": null}] }],
+  "projects": [
+    { "content_key": "sample-project", "match_titles": ["Original Project"], "title": "Renamed Project", "subtitle": "샘플 부제", "description": "샘플 소개", "description_format": "markdown", "display_group": "personal", "deployment_status": "deployed", "started_at": "2025-01", "ended_at": "2025-02-03", "tech_stack": ["TypeScript"], "dev_tools": ["Sample Tool"], "diagrams": [{"kind": "flow", "title": "처리 과정", "caption": "일반화한 개념도", "steps": [{"label": "입력"}, {"label": "출력"}]}] },
+    { "content_key": "preserved-project", "match_titles": ["Archived Sample"], "preserve_content": true, "display_group": "research_other", "deployment_status": "retired" },
+    { "content_key": "new-sample", "create_if_missing": true, "title": "New Sample", "description": "가상의 테스트 프로젝트", "tech_stack": [], "category": "research", "display_group": "research_other", "deployment_status": "poc" }
+  ]
+}

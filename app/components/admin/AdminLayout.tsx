@@ -1,4 +1,4 @@
-import { Form, Link, useLocation } from "react-router";
+import { Form, Link, useLocation, useNavigation } from "react-router";
 import { ReactNode } from "react";
 import ThemeToggle from "~/components/ui/ThemeToggle";
 
@@ -8,6 +8,7 @@ interface AdminLayoutProps {
 
 export default function AdminLayout({ children }: AdminLayoutProps) {
   const location = useLocation();
+  const busy = useNavigation().state !== "idle";
 
   const navigation = [
     {
@@ -42,8 +43,8 @@ export default function AdminLayout({ children }: AdminLayoutProps) {
       {/* Header */}
       <header className="bg-white dark:bg-gray-800 shadow-xs border-b border-gray-200 dark:border-gray-700 sticky top-0 z-50 transition-colors">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-          <div className="flex justify-between items-center py-4">
-            <div className="flex items-center space-x-4">
+          <div className="flex flex-wrap justify-between items-center gap-3 py-4">
+            <div className="flex flex-wrap items-center gap-3">
               <Link
                 to="/"
                 className="text-blue-600 dark:text-blue-400 hover:text-blue-800 dark:hover:text-blue-300 font-semibold transition-colors"
@@ -51,17 +52,17 @@ export default function AdminLayout({ children }: AdminLayoutProps) {
                 ← 포트폴리오로 돌아가기
               </Link>
               <div className="hidden sm:block w-px h-6 bg-gray-300 dark:bg-gray-600"></div>
-              <h1 className="text-2xl font-bold text-gray-900 dark:text-white">
+              <p className="text-xl font-bold text-gray-900 dark:text-white">
                 관리자 페이지
-              </h1>
+              </p>
             </div>
 
             <div className="flex items-center gap-4">
               <ThemeToggle />
-              <Form method="post" className="inline-block">
+              <Form method="post" action="/admin" className="inline-block">
                 <input type="hidden" name="_action" value="logout" />
                 <button
-                  type="submit"
+                  type="submit" disabled={busy}
                   className="inline-flex items-center px-4 py-2 border border-transparent rounded-md shadow-xs text-sm font-medium text-white bg-red-600 dark:bg-red-700 hover:bg-red-700 dark:hover:bg-red-600 transition-colors"
                 >
                   로그아웃

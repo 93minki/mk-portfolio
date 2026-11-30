@@ -17,7 +17,10 @@ COPY --from=prod-deps /app/node_modules ./node_modules
 COPY --from=build /app/build ./build
 COPY package.json ./
 COPY scripts/db-import.mjs ./scripts/db-import.mjs
+COPY scripts/portfolio-content-update.mjs scripts/db-backup.mjs ./scripts/
+COPY app/db/migrations.mjs ./app/db/migrations.mjs
 COPY app/db/schema.sql ./app/db/schema.sql
+COPY content/ ./content/
 RUN mkdir -p /data && chown node:node /data
 VOLUME /data
 USER node

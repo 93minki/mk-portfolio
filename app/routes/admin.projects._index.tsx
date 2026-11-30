@@ -1,264 +1,61 @@
+import { useMemo } from "react";
 import { db } from "~/lib/db.server";
-import type { ActionFunctionArgs } from "react-router";
-import { Link, useFetcher, useLoaderData } from "react-router";
+import { Link, useFetcher, useLoaderData, useSearchParams, type ActionFunctionArgs, type LoaderFunctionArgs } from "react-router";
 import type { Project } from "~/types/project";
+import { requireAdmin } from "~/utils/auth";
+import { orderError } from "~/lib/portfolio/admin";
+import { getDisplayGroupLabel, getProjectStatusLabel, getProjectCategoryLabel } from "~/lib/portfolio/project";
+import { Feedback, buttonClass, inputClass } from "~/components/admin/FormFields";
 
-export const loader = async () => {
-  // 인증은 admin.tsx에서 자동 처리됨
-  const result = db.prepare(
-    "SELECT * FROM projects ORDER BY order_index ASC, created_at DESC"
-  ).all();
-
-  return { projects: result as unknown as Project[] };
+export const loader = async ({ request }: LoaderFunctionArgs) => {
+  await requireAdmin(request);
+  return { projects: db.prepare("SELECT * FROM projects ORDER BY order_index, id").all() as Project[] };
 };
-
 export const action = async ({ request }: ActionFunctionArgs) => {
-  // 인증은 admin.tsx에서 자동 처리됨
-  const formData = await request.formData();
-  const action = formData.get("_action");
-
-  if (action === "delete") {
-    const projectId = formData.get("projectId")?.toString() ?? null;
-    db.prepare("DELETE FROM projects WHERE id = ?")
-      .run(projectId);
-    return null;
-  }
-
-  if (action === "toggle-featured") {
-    const projectId = formData.get("projectId")?.toString() ?? null;
-    const currentFeatured = formData.get("currentFeatured") === "true";
-
-    db.prepare(
-      "UPDATE projects SET featured = ? WHERE id = ?"
-    )
-      .run(!currentFeatured ? 1 : 0, projectId);
-
-    return null;
-  }
-
-  return null;
+  await requireAdmin(request);
+  const form = await request.formData();
+  const id = form.get("projectId")?.toString() || "";
+  const action = form.get("_action");
+  if (!/^\d+$/.test(id)) return { error: "프로젝트 ID를 확인하세요." };
+  try {
+    if (!db.prepare("SELECT id FROM projects WHERE id = ?").get(id)) return { error: "프로젝트를 찾을 수 없습니다." };
+    if (action === "delete") db.prepare("DELETE FROM projects WHERE id = ?").run(id);
+    else if (action === "toggle-featured") db.prepare("UPDATE projects SET featured = CASE WHEN featured = 1 THEN 0 ELSE 1 END, updated_at = CURRENT_TIMESTAMP WHERE id = ?").run(id);
+    else if (action === "order") {
+      const order = form.get("order_index")?.toString();
+      const error = orderError(order); if (error) return { error };
+      db.prepare("UPDATE projects SET order_index = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?").run(Number(order), id);
+    } else return { error: "올바르지 않은 요청입니다." };
+    return { success: true };
+  } catch { return { error: "프로젝트 처리 중 오류가 발생했습니다." }; }
 };
-
 export default function AdminProjects() {
   const { projects } = useLoaderData<typeof loader>();
-  const fetcher = useFetcher();
-
-  const parseTechtack = (techStackStr: string): string[] => {
-    try {
-      return JSON.parse(techStackStr);
-    } catch {
-      return [];
-    }
-  };
-
-  const getCategoryBadgeColor = (category: string) => {
-    switch (category) {
-      case "personal":
-        return "bg-blue-100 text-blue-800";
-      case "client":
-        return "bg-green-100 text-green-800";
-      case "work":
-        return "bg-purple-100 text-purple-800";
-      default:
-        return "bg-gray-100 text-gray-800";
-    }
-  };
-
-  const getStatusBadgeColor = (status: string) => {
-    switch (status) {
-      case "completed":
-        return "bg-green-100 text-green-800";
-      case "in_progress":
-        return "bg-yellow-100 text-yellow-800";
-      case "archived":
-        return "bg-gray-100 text-gray-800";
-      default:
-        return "bg-gray-100 text-gray-800";
-    }
-  };
-
-  return (
-    <div className="p-6">
-      <div className="flex items-center justify-between mb-6">
-        <div>
-          <h1 className="text-3xl font-bold text-gray-900 dark:text-white mb-2">
-            프로젝트 관리
-          </h1>
-          <p className="text-gray-600 dark:text-gray-400">
-            포트폴리오 프로젝트를 관리하세요
-          </p>
+  const fetcher = useFetcher<typeof action>();
+  const [params] = useSearchParams();
+  const saved = params.get("saved") === "1";
+  const result = useMemo(() => fetcher.data || (saved ? { success: true } : undefined), [fetcher.data, saved]);
+  const busy = fetcher.state !== "idle";
+  return <div className="min-w-0 p-4 sm:p-6">
+    <div className="mb-6 flex flex-wrap items-center justify-between gap-4"><h1 className="text-2xl font-bold text-foreground">프로젝트 관리</h1><Link to="/admin/projects/new" className={buttonClass}>새 프로젝트 추가</Link></div>
+    <Feedback result={result} />
+    <div className="space-y-4">{projects.map(project => <article key={project.id} className="min-w-0 rounded-lg border border-border bg-surface-subtle p-4">
+      <div className="flex min-w-0 flex-col gap-4 xl:flex-row xl:justify-between">
+        <div className="min-w-0 flex-1 wrap-anywhere">
+          <div className="mb-2 flex flex-wrap gap-2 text-sm text-secondary-foreground"><span>{getProjectCategoryLabel(project.category)}</span><span>{project.display_group === "hidden" ? "숨김" : getDisplayGroupLabel(project.display_group)}</span><span>{getProjectStatusLabel(project)}</span>{!!project.featured && <span>대표 프로젝트</span>}</div>
+          <h2 className="text-lg font-semibold text-foreground">{project.title}</h2><p className="mt-2 text-sm text-muted-foreground">{project.description}</p>
         </div>
-        <Link
-          to="/admin/projects/new"
-          className="inline-flex items-center px-4 py-2 border border-transparent text-sm font-medium rounded-md text-white bg-blue-600 dark:bg-blue-700 hover:bg-blue-700 dark:hover:bg-blue-600 transition-colors"
-        >
-          + 새 프로젝트 추가
-        </Link>
+        <div className="flex min-w-0 flex-wrap items-center gap-2 xl:max-w-64">
+          <fetcher.Form method="post" className="flex w-full min-w-0 flex-wrap items-end gap-2">
+            <input type="hidden" name="_action" value="order" /><input type="hidden" name="projectId" value={project.id} />
+            <div className="w-24"><label htmlFor={`order-${project.id}`} className="text-sm text-foreground">표시 순서</label><input id={`order-${project.id}`} aria-label={`${project.title} 표시 순서`} name="order_index" type="number" step="1" required defaultValue={project.order_index} className={inputClass} /></div>
+            <button type="submit" disabled={busy} className={buttonClass}>순서 저장</button>
+          </fetcher.Form>
+          <fetcher.Form method="post"><input type="hidden" name="_action" value="toggle-featured" /><input type="hidden" name="projectId" value={project.id} /><button type="submit" disabled={busy} aria-pressed={!!project.featured} className={buttonClass}>{project.featured ? "대표 해제" : "대표 지정"}</button></fetcher.Form>
+          <Link to={`/admin/projects/${project.id}/edit`} className={buttonClass}>편집</Link>
+          <fetcher.Form method="post" onSubmit={event => { if (!confirm("프로젝트를 삭제하시겠습니까?")) event.preventDefault(); }}><input type="hidden" name="_action" value="delete" /><input type="hidden" name="projectId" value={project.id} /><button type="submit" disabled={busy} className={buttonClass}>삭제</button></fetcher.Form>
+        </div>
       </div>
-
-      {projects.length === 0 ? (
-        <div className="text-center py-12">
-          <h3 className="text-lg font-medium text-gray-900 dark:text-white mb-2">
-            아직 프로젝트가 없습니다
-          </h3>
-          <p className="text-gray-600 dark:text-gray-400 mb-6">
-            첫 번째 프로젝트를 추가해보세요!
-          </p>
-          <Link
-            to="/admin/projects/new"
-            className="inline-flex items-center px-4 py-2 border border-transparent text-sm font-medium rounded-md text-white bg-blue-600 dark:bg-blue-700 hover:bg-blue-700 dark:hover:bg-blue-600 transition-colors"
-          >
-            + 프로젝트 추가하기
-          </Link>
-        </div>
-      ) : (
-        <div className="grid grid-cols-1 gap-6">
-          {projects.map((project) => (
-            <div
-              key={project.id}
-              className="bg-gray-50 dark:bg-gray-700 border border-gray-200 dark:border-gray-600 rounded-lg p-6 transition-colors"
-            >
-              <div className="flex items-start justify-between">
-                <div className="flex-1">
-                  <div className="flex items-center gap-2 mb-3">
-                    <span
-                      className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium ${getCategoryBadgeColor(
-                        project.category
-                      )}`}
-                    >
-                      {project.category}
-                    </span>
-                    <span
-                      className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium ${getStatusBadgeColor(
-                        project.status
-                      )}`}
-                    >
-                      {project.status}
-                    </span>
-                    {Boolean(project.featured) && (
-                      <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-yellow-100 dark:bg-yellow-900 text-yellow-800 dark:text-yellow-300 border border-yellow-200 dark:border-yellow-700">
-                        Featured
-                      </span>
-                    )}
-                    <span className="text-xs text-gray-500 dark:text-gray-400">
-                      순서: {project.order_index}
-                    </span>
-                  </div>
-
-                  <h3 className="text-lg font-semibold text-gray-900 dark:text-white mb-2">
-                    {project.title}
-                  </h3>
-
-                  <p className="text-gray-600 dark:text-gray-300 mb-3 text-sm">
-                    {project.description}
-                  </p>
-
-                  {/* Tech Stack */}
-                  <div className="flex flex-wrap gap-1 mb-3">
-                    {parseTechtack(project.tech_stack).map((tech, index) => (
-                      <span
-                        key={index}
-                        className="inline-block px-2 py-1 text-xs font-medium text-gray-700 dark:text-gray-300 bg-gray-200 dark:bg-gray-600 rounded-sm border border-gray-300 dark:border-gray-500"
-                      >
-                        {tech}
-                      </span>
-                    ))}
-                  </div>
-
-                  {/* Links */}
-                  <div className="flex gap-2 mb-3">
-                    {project.demo_url && (
-                      <a
-                        href={project.demo_url}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="text-blue-600 dark:text-blue-400 hover:text-blue-800 dark:hover:text-blue-300 text-sm transition-colors"
-                      >
-                        Live Demo →
-                      </a>
-                    )}
-                    {project.github_url && (
-                      <a
-                        href={project.github_url}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="text-gray-600 dark:text-gray-400 hover:text-gray-800 dark:hover:text-gray-300 text-sm transition-colors"
-                      >
-                        GitHub →
-                      </a>
-                    )}
-                  </div>
-
-                  <div className="text-xs text-gray-500 dark:text-gray-400">
-                    생성일:{" "}
-                    {new Date(project.created_at).toLocaleDateString("ko-KR")}
-                  </div>
-                </div>
-
-                <div className="flex flex-col gap-2 ml-4">
-                  <fetcher.Form method="post" className="inline">
-                    <input
-                      type="hidden"
-                      name="_action"
-                      value="toggle-featured"
-                    />
-                    <input type="hidden" name="projectId" value={project.id} />
-                    <input
-                      type="hidden"
-                      name="currentFeatured"
-                      value={Boolean(project.featured).toString()}
-                    />
-                    <button
-                      type="submit"
-                      className="flex items-center gap-2 w-full"
-                    >
-                      <div
-                        className={`relative inline-flex h-6 w-11 items-center rounded-full transition-colors duration-200 ease-in-out ${
-                          project.featured
-                            ? "bg-green-500 dark:bg-green-600"
-                            : "bg-gray-300 dark:bg-gray-600"
-                        }`}
-                      >
-                        <span
-                          className={`inline-block h-4 w-4 transform rounded-full bg-white transition duration-200 ease-in-out ${
-                            project.featured ? "translate-x-6" : "translate-x-1"
-                          }`}
-                        />
-                      </div>
-                      <span className="text-xs font-medium text-gray-700 dark:text-gray-300">
-                        Featured
-                      </span>
-                    </button>
-                  </fetcher.Form>
-
-                  <Link
-                    to={`/admin/projects/${project.id}/edit`}
-                    className="inline-flex w-full items-center justify-center px-3 py-1 text-xs font-medium text-blue-700 dark:text-blue-400 bg-blue-100 dark:bg-blue-900 hover:bg-blue-200 dark:hover:bg-blue-800 rounded-md min-w-20 transition-colors"
-                  >
-                    편집
-                  </Link>
-
-                  <fetcher.Form method="post" className="inline">
-                    <input type="hidden" name="_action" value="delete" />
-                    <input type="hidden" name="projectId" value={project.id} />
-                    <button
-                      type="submit"
-                      className="inline-flex w-full items-center justify-center px-3 py-1 text-xs font-medium text-red-700 dark:text-red-400 bg-red-100 dark:bg-red-900 hover:bg-red-200 dark:hover:bg-red-800 rounded-md min-w-20 transition-colors"
-                      onClick={(e) => {
-                        if (!confirm("정말로 삭제하시겠습니까?")) {
-                          e.preventDefault();
-                        }
-                      }}
-                    >
-                      삭제
-                    </button>
-                  </fetcher.Form>
-                </div>
-              </div>
-            </div>
-          ))}
-        </div>
-      )}
-    </div>
-  );
+    </article>)}{!projects.length && <p className="text-muted-foreground">등록된 프로젝트가 없습니다.</p>}</div>
+  </div>;
 }

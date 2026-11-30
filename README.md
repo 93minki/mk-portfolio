@@ -86,6 +86,56 @@ SQLite 파일은 기본적으로 `data/portfolio.sqlite`에 생성되며 `DATABA
 
 테이블: `personal_info`, `profile_image`, `experiences`, `projects`, `skills`. 프로필 이미지는 DB 파일 안에 저장되므로 DB 파일만 백업하면 됩니다.
 
+### 포트폴리오 콘텐츠 반영 및 복구
+
+앱 시작 시 기존 열과 데이터를 유지하며 스키마 버전을 올립니다. 개인 콘텐츠는 자동 반영하지 않습니다.
+`content/portfolio-renewal.json`을 검토한 뒤 아래 순서로 실행합니다. 로컬에서는 동일한 옵션으로
+`npm run db:backup -- ...`, `npm run portfolio:content -- ...`을 사용할 수 있습니다.
+테스트는 Node.js 24의 TypeScript 타입 제거 기능을 사용하며 `npm run check`로 전체 검사를 실행합니다.
+
+Docker 운영 예시(사용자 승인 후 직접 실행): 백업 이름은 실행마다 새 이름으로 바꾸고, 컨테이너와 저장소 밖에도 보관합니다.
+백업은 SQLite backup API를 사용하며 기존 파일을 덮어쓰지 않습니다.
+
+```bash
+# 1. 일관성 있는 백업 (WAL 포함)
+docker compose exec app node scripts/db-backup.mjs --db /data/portfolio.sqlite --out /data/before-renewal.sqlite
+docker compose cp app:/data/before-renewal.sqlite ../before-renewal.sqlite
+
+# 2. 스키마와 콘텐츠 변경 예정 내역 검토 (원본에 쓰지 않음; 기본 동작)
+docker compose exec app node scripts/portfolio-content-update.mjs --db /data/portfolio.sqlite --dry-run
+
+# 3. 승인한 콘텐츠 적용 (마이그레이션 포함, 전체 트랜잭션)
+docker compose exec app node scripts/portfolio-content-update.mjs --db /data/portfolio.sqlite --apply
+```
+
+`--content <json>`으로 다른 파일을 지정할 수 있습니다. 출력은 대상 인덱스·ID, created/updated(필드)/unchanged/skipped이며,
+충돌은 conflict와 실패 종료 코드로 보고합니다. 기존 값·BLOB은 출력하지 않습니다. 미매칭 경력과 생성 허용이 없는 프로젝트는
+건너뛰므로 결과를 확인합니다. `skill_groups`를 지정하면 미선정 기술의 그룹 연결만 해제하며 삭제하지 않습니다.
+근거 없는 성과나 잘못된 구조는 반영을 거부합니다. 재실행은 기존 ID로 매칭하며 변경이 없으면 쓰지 않습니다.
+
+복구가 필요하면 DB를 사용하는 앱을 먼저 중지합니다. 아래 명령은 현재 DB와 WAL/SHM을 고유 이름으로 보존한 뒤
+백업을 원래 경로로 복원합니다. 다른 DB 접속 프로세스도 중지한 상태에서 실행합니다.
+
+```bash
+docker compose stop app
+docker compose run --rm app node --input-type=module -e '
+import { existsSync, renameSync } from "node:fs";
+import { backupDatabase } from "./scripts/db-backup.mjs";
+const db = "/data/portfolio.sqlite";
+const restored = "/data/restore-" + Date.now() + ".sqlite";
+await backupDatabase("/data/before-renewal.sqlite", restored);
+for (const suffix of ["", "-wal", "-shm"]) {
+  if (existsSync(db + suffix)) renameSync(db + suffix, restored + ".previous" + suffix);
+}
+renameSync(restored, db);
+'
+# 코드 롤백도 필요하면 기존 이미지 태그/Compose 설정으로 되돌린 후 실행
+docker compose up -d app
+```
+
+마이그레이션 코드를 유지하면 재시작 시 스키마가 다시 갱신됩니다. 코드까지 복구할 때는 이전 이미지를 함께 사용합니다.
+복구 후 공개 페이지·관리자·이미지를 확인합니다. 볼륨 삭제나 seed/import 전체 덮어쓰기는 복구 방법으로 사용하지 않습니다.
+
 ## 📁 프로젝트 구조
 
 ```

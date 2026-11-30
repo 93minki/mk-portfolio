@@ -1,243 +1,86 @@
 import { db } from "~/lib/db.server";
 import type { LoaderFunctionArgs, MetaFunction } from "react-router";
 import { Link, useLoaderData } from "react-router";
-import "keen-slider/keen-slider.min.css";
-import { useKeenSlider } from "keen-slider/react";
-import type { Project } from "~/types/project";
+import SiteHeader from "~/components/ui/SiteHeader";
+import ProjectArticle from "~/components/project/ProjectArticle";
+import ProjectGallery from "~/components/project/ProjectGallery";
+import { prepareProjectDetail, type DetailProjectRow } from "~/lib/portfolio/detail";
+import "~/components/project/project.css";
 
 export const loader = async ({ params }: LoaderFunctionArgs) => {
   const { id } = params;
-
-  const project = db.prepare(
-    "SELECT * FROM projects WHERE id = ?"
-  )
-    .get(id ?? null);
-
-  if (!project) {
+  if (!id || !/^\d+$/.test(id) || !Number.isSafeInteger(Number(id))) {
     throw new Response("프로젝트를 찾을 수 없습니다", { status: 404 });
   }
 
-  const owner = Object.fromEntries(
-    (db.prepare("SELECT key, value FROM personal_info WHERE key IN ('name', 'title')").all() as { key: string; value: string }[]).map((row) => [row.key, row.value])
-  );
-  const ownerName = owner.name || "Portfolio Owner";
-  const ownerPosition = owner.title || "Developer";
+  const row = db.prepare(`
+    SELECT title, subtitle, description, long_description, description_format,
+      category, status, role, started_at, ended_at, period_label,
+      development_status, deployment_status, status_label,
+      github_url, demo_url, demo_label, image_url, tech_stack, dev_tools, diagrams
+    FROM projects WHERE id = ? AND (display_group IS NULL OR display_group != 'hidden')
+  `).get(Number(id)) as DetailProjectRow | undefined;
+  if (!row) throw new Response("프로젝트를 찾을 수 없습니다", { status: 404 });
 
-  return {
-    project: project as unknown as Project,
-    ownerName,
-    ownerPosition,
-  };
+  const owner = db.prepare("SELECT value FROM personal_info WHERE key = 'name'").get() as { value: string } | undefined;
+  return { project: prepareProjectDetail(row), ownerName: owner?.value || "포트폴리오" };
 };
 
 export const meta: MetaFunction<typeof loader> = ({ loaderData }) => {
-  if (!loaderData) {
-    return [
-      { title: "프로젝트를 찾을 수 없습니다" },
-      { name: "description", content: "요청하신 프로젝트를 찾을 수 없습니다." },
-      { name: "robots", content: "noindex" },
-    ];
-  }
-
+  if (!loaderData) return [
+    { title: "프로젝트를 찾을 수 없습니다" },
+    { name: "description", content: "요청하신 프로젝트를 찾을 수 없습니다." },
+    { name: "robots", content: "noindex" },
+  ];
   const { project, ownerName } = loaderData;
-  const projectTitle = `${project.title} - ${ownerName} 포트폴리오`;
-  const projectDescription =
-    project.description || `${ownerName}의 프로젝트 상세 정보`;
-
+  const title = `${project.title} - ${ownerName} 포트폴리오`;
+  const description = project.description || `${ownerName}의 프로젝트 상세 정보`;
   return [
-    { title: projectTitle },
-    { name: "description", content: projectDescription },
-    {
-      name: "keywords",
-      content: `${project.title}, 프로젝트, 포트폴리오, ${ownerName}, ${project.tech_stack}`,
-    },
-    { name: "author", content: ownerName },
-    { name: "robots", content: "index, follow" },
-
-    { property: "og:title", content: projectTitle },
-    { property: "og:description", content: projectDescription },
-    { property: "og:type", content: "article" },
-    { property: "og:site_name", content: `${ownerName} Portfolio` },
+    { title }, { name: "description", content: description },
+    { name: "keywords", content: [project.title, "프로젝트", "포트폴리오", ownerName, ...project.techStack].join(", ") },
+    { name: "author", content: ownerName }, { name: "robots", content: "index, follow" },
+    { property: "og:title", content: title }, { property: "og:description", content: description },
+    { property: "og:type", content: "article" }, { property: "og:site_name", content: `${ownerName} Portfolio` },
   ];
 };
 
 export default function ProjectDetail() {
-  const { project } = useLoaderData<typeof loader>();
-  const [sliderRef, instanceRef] = useKeenSlider({
-    slides: {
-      perView: 1,
-      spacing: 10,
-    },
-    loop: true,
-  });
-
-  const parseTechtack = (techStackStr: string): string[] => {
-    try {
-      return JSON.parse(techStackStr);
-    } catch {
-      return [];
-    }
-  };
-
-  // 이미지 URL 파싱 함수 다시 추가
-  const parseImageUrls = (imageUrlStr: string): string[] => {
-    try {
-      // JSON 배열인 경우
-      return JSON.parse(imageUrlStr);
-    } catch {
-      // 문자열인 경우 줄바꿈으로 분리
-      return imageUrlStr.split("\n").filter((url) => url.trim() !== "");
-    }
-  };
-
-  const getCategoryLabel = (category: string) => {
-    const labels: Record<string, string> = {
-      personal: "개인 프로젝트",
-      client: "클라이언트 프로젝트",
-      work: "회사 프로젝트",
-      study: "스터디 프로젝트",
-      team: "팀 프로젝트",
-    };
-    return labels[category] || category;
-  };
-
-  const getStatusLabel = (status: string) => {
-    const labels: Record<string, string> = {
-      completed: "완료",
-      in_progress: "진행중",
-      archived: "보관",
-    };
-    return labels[status] || status;
-  };
-
-  return (
-    <div className="min-h-screen bg-gray-50 dark:bg-gray-900 transition-colors">
-      <div className="max-w-4xl mx-auto py-8 px-4">
-        {/* 뒤로 가기 */}
-        <Link
-          to="/"
-          className="inline-flex items-center text-blue-600 dark:text-blue-400 hover:text-blue-800 dark:hover:text-blue-300 mb-6 transition-colors"
-        >
-          ← 홈으로 돌아가기
-        </Link>
-
-        {/* 프로젝트 헤더 */}
-        <div className="bg-white dark:bg-gray-800 rounded-lg shadow-xs border border-gray-200 dark:border-gray-700 p-8 mb-8 transition-colors">
-          <div className="flex items-start justify-between mb-6">
-            <div>
-              <h1 className="text-3xl font-bold text-gray-900 dark:text-white mb-2">
-                {project.title}
-              </h1>
-              <div className="flex items-center gap-3 mb-4">
-                <span className="inline-flex items-center px-3 py-1 rounded-full text-sm font-medium bg-blue-100 dark:bg-blue-900 text-blue-800 dark:text-blue-300 border border-blue-200 dark:border-blue-700">
-                  {getCategoryLabel(project.category)}
-                </span>
-                <span className="inline-flex items-center px-3 py-1 rounded-full text-sm font-medium bg-green-100 dark:bg-green-900 text-green-800 dark:text-green-300 border border-green-200 dark:border-green-700">
-                  {getStatusLabel(project.status)}
-                </span>
-                {Boolean(project.featured) && (
-                  <span className="inline-flex items-center px-3 py-1 rounded-full text-sm font-medium bg-yellow-100 dark:bg-yellow-900 text-yellow-800 dark:text-yellow-300 border border-yellow-200 dark:border-yellow-700">
-                    Featured
-                  </span>
-                )}
-              </div>
-            </div>
-          </div>
-
-          {/* 프로젝트 이미지 */}
-          {project.image_url &&
-            parseImageUrls(project.image_url).length > 0 && (
-              <div className="mb-6">
-                <div ref={sliderRef} className="keen-slider">
-                  {parseImageUrls(project.image_url).map((image, index) => (
-                    <div key={index} className="keen-slider__slide">
-                      <img
-                        src={image.trim()}
-                        alt={`${project.title} 이미지 ${index + 1}`}
-                        className="w-full h-80 md:h-96 lg:h-[500px] object-contain bg-gray-50 dark:bg-gray-700 rounded-lg border border-gray-200 dark:border-gray-600"
-                      />
-                    </div>
-                  ))}
-                </div>
-
-                {parseImageUrls(project.image_url).length > 1 && (
-                  <>
-                    {/* 네비게이션 버튼 */}
-                    <div className="flex justify-center gap-2 mt-4">
-                      <button
-                        onClick={() => instanceRef.current?.prev()}
-                        className="flex items-center justify-center w-10 h-10 rounded-full bg-gray-200 dark:bg-gray-700 hover:bg-gray-300 dark:hover:bg-gray-600 transition-colors"
-                      >
-                        ←
-                      </button>
-                      <button
-                        onClick={() => instanceRef.current?.next()}
-                        className="flex items-center justify-center w-10 h-10 rounded-full bg-gray-200 dark:bg-gray-700 hover:bg-gray-300 dark:hover:bg-gray-600 transition-colors"
-                      >
-                        →
-                      </button>
-                    </div>
-                  </>
-                )}
-              </div>
-            )}
-
-          {/* 프로젝트 설명 */}
-          <div className="mb-6">
-            <p className="text-lg text-gray-700 dark:text-gray-300 mb-4">
-              {project.description}
-            </p>
-            {project.long_description && (
-              <div className="prose prose-gray dark:prose-invert max-w-none">
-                <p className="text-gray-600 dark:text-gray-400 whitespace-pre-wrap">
-                  {project.long_description}
-                </p>
-              </div>
-            )}
-          </div>
-
-          {/* 기술 스택 */}
-          <div className="mb-6">
-            <h3 className="text-xl font-semibold text-gray-900 dark:text-white mb-3">
-              사용 기술
-            </h3>
-            <div className="flex flex-wrap gap-2">
-              {parseTechtack(project.tech_stack).map((tech, index) => (
-                <span
-                  key={index}
-                  className="inline-block px-3 py-1 text-sm font-medium text-gray-700 dark:text-gray-300 bg-gray-200 dark:bg-gray-700 rounded-full border border-gray-300 dark:border-gray-600"
-                >
-                  {tech}
-                </span>
-              ))}
-            </div>
-          </div>
-
-          {/* 링크 */}
-          <div className="flex gap-4">
-            {project.demo_url && (
-              <a
-                href={project.demo_url}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="inline-flex items-center px-4 py-2 border border-transparent text-sm font-medium rounded-md text-white bg-blue-600 dark:bg-blue-700 hover:bg-blue-700 dark:hover:bg-blue-600 transition-colors"
-              >
-                Live Demo →
-              </a>
-            )}
-            {project.github_url && (
-              <a
-                href={project.github_url}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="inline-flex items-center px-4 py-2 border border-gray-300 dark:border-gray-600 text-sm font-medium rounded-md text-gray-700 dark:text-gray-300 bg-white dark:bg-gray-800 hover:bg-gray-50 dark:hover:bg-gray-700 transition-colors"
-              >
-                GitHub →
-              </a>
-            )}
-          </div>
+  const { project, ownerName } = useLoaderData<typeof loader>();
+  const metadata = [["역할", project.role], ["개발 기간", project.period], ["상태", project.statusLabel]];
+  return <div className="min-h-screen bg-background text-foreground">
+    <SiteHeader ownerName={ownerName} />
+    <main id="main" className="project-detail mx-auto max-w-[1120px] px-4 py-8 md:px-6 md:py-12 lg:px-8">
+      <Link to="/#projects" className="text-link mb-8">← 프로젝트 목록으로</Link>
+      <article>
+        <header className="mb-10 max-w-[800px] md:mb-12">
+          <p className="mb-3 text-sm leading-relaxed text-secondary-foreground">
+            {project.categoryLabel}{project.statusLabel && <> <span aria-hidden="true">·</span> <span className={project.positiveStatus ? "text-status-positive-foreground" : "text-status-neutral-foreground"}>{project.statusLabel}</span></>}
+          </p>
+          <h1 className="text-[30px] leading-snug font-bold md:text-[40px]">{project.title}</h1>
+          {project.subtitle && <p className="mt-3 text-lg leading-relaxed font-medium text-muted-foreground">{project.subtitle}</p>}
+          {project.description && <p className="mt-5 text-base leading-7 whitespace-pre-line text-muted-foreground">{project.description}</p>}
+          {metadata.some(([, value]) => value) && <dl className="mt-8 grid gap-6 border-y border-border py-6 sm:grid-cols-[2fr_1fr_1fr]">
+            {metadata.map(([label, value]) => value && <div key={label} className="min-w-0">
+              <dt className="mb-2 text-[13px] text-secondary-foreground">{label}</dt>
+              <dd className="text-sm leading-6 font-medium">{value}</dd>
+            </div>)}
+          </dl>}
+          {project.links.length > 0 && <div className="mt-6 flex flex-wrap gap-3">
+            {project.links.map(link => <a key={link.label} href={link.href} target="_blank" rel="noopener noreferrer" aria-label={`${link.label} (새 탭)`} className="contact-button">{link.label} <span aria-hidden="true">↗</span></a>)}
+          </div>}
+        </header>
+        <div className="max-w-[800px]"><ProjectGallery key={JSON.stringify(project.images)} images={project.images} title={project.title} /></div>
+        <ProjectArticle key={`${project.title}-${project.format}`} body={project.body} format={project.format} diagrams={project.diagrams} />
+        <div className="mt-12 max-w-[800px] space-y-8 border-t border-border pt-8">
+          {[["사용 기술", project.techStack], ["개발 도구", project.devTools]].map(([label, tags]) =>
+            Array.isArray(tags) && tags.length > 0 && <section key={String(label)} aria-label={String(label)}>
+              <h2 className="mb-4 text-xl font-bold">{label}</h2>
+              <ul className="flex flex-wrap gap-2">{tags.map((tag, index) => <li key={index} className="tech-tag">{tag}</li>)}</ul>
+            </section>
+          )}
         </div>
-      </div>
-    </div>
-  );
+      </article>
+      <Link to="/#projects" className="text-link mt-10">← 목록으로</Link>
+    </main>
+  </div>;
 }

@@ -26,7 +26,7 @@ export const loader = async () => {
 export function Layout({ children }: { children: React.ReactNode }) {
   const analyticsToken = useRouteLoaderData<typeof loader>("root")?.analyticsToken;
   return (
-    <html lang="en" suppressHydrationWarning>
+    <html lang="ko" suppressHydrationWarning>
       <head>
         <meta charSet="utf-8" />
         <script dangerouslySetInnerHTML={{ __html: themeInitScript }} />

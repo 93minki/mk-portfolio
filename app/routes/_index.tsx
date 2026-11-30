@@ -3,17 +3,20 @@ import { getProfileImageVersion } from "~/lib/profile-image.server";
 import type { MetaFunction } from "react-router";
 import { useLoaderData } from "react-router";
 import ExperienceCard from "~/components/experience/ExperienceCard";
-import SkillCard from "~/components/skills/SkillCard";
-import ProjectCard from "~/components/ui/ProjectCard";
-import ThemeToggle from "~/components/ui/ThemeToggle";
+import SkillGroups from "~/components/skills/SkillGroups";
+import ProjectCard, { ProjectListItem } from "~/components/ui/ProjectCard";
+import SiteHeader from "~/components/ui/SiteHeader";
+import SectionHeading from "~/components/ui/SectionHeading";
 import type { Experience } from "~/types/experience";
-import type { Project } from "~/types/project";
-import type { Skill } from "~/types/skill";
-import { SKILL_CATEGORIES } from "~/utils/categories";
+import type { Skill, SkillGroup } from "~/types/skill";
+import type { PortfolioSectionTexts } from "~/types/personal_info";
+import { getVelogUsername, prepareExperience, prepareSkillSections } from "~/lib/portfolio/main";
+import type { MainProject } from "~/lib/portfolio/main";
+import { parseHeroKeywords } from "~/lib/portfolio/parsers";
+import { getDisplayGroupLabel, safeHttpUrl } from "~/lib/portfolio/project";
 import { fetchVelogPosts } from "~/utils/rss";
 
-// 변환된 개인정보 타입
-type PersonalInfoData = {
+type PersonalInfoData = PortfolioSectionTexts & {
   name?: string;
   hero_title?: string;
   title?: string;
@@ -25,479 +28,159 @@ type PersonalInfoData = {
 };
 
 export const meta: MetaFunction<typeof loader> = ({ loaderData }) => {
-  const ownerName = loaderData?.personalInfo?.name || "Portfolio Owner";
-  const ownerTitle = loaderData?.personalInfo?.title || "Developer";
-  const ownerBio = loaderData?.personalInfo?.bio || "모던 웹 개발";
-
+  const info = loaderData?.personalInfo;
+  const title = [info?.name, info?.title].filter(Boolean).join(" - ") || "개발자 포트폴리오";
+  const description = info?.bio || "경력과 기술, 프로젝트를 소개합니다.";
   return [
-    { title: `${ownerName} - ${ownerTitle}` },
-    { name: "description", content: ownerBio },
-    {
-      name: "keywords",
-      content: `${ownerName}, ${ownerTitle}, 포트폴리오, 개발자`,
-    },
-    { name: "author", content: ownerName },
+    { title },
+    { name: "description", content: description },
     { name: "robots", content: "index, follow" },
-
-    { property: "og:title", content: `${ownerName} - ${ownerTitle}` },
-    { property: "og:description", content: ownerBio },
+    { property: "og:title", content: title },
+    { property: "og:description", content: description },
     { property: "og:type", content: "website" },
-    { property: "og:site_name", content: `${ownerName} Portfolio` },
+    { property: "og:site_name", content: info?.name ? `${info.name} 포트폴리오` : "포트폴리오" },
+    ...(info?.name ? [{ name: "author", content: info.name }] : []),
   ];
 };
 
 export const loader = async () => {
-  const velogPostsPromise = fetchVelogPosts("93minki", 3);
-  const personalInfoResults = db.prepare("SELECT * FROM personal_info").all();
-  const projectsResults = db.prepare("SELECT * FROM projects WHERE featured = 1 ORDER BY order_index ASC").all();
-  const experiencesResults = db.prepare("SELECT * FROM experiences ORDER BY order_index ASC").all();
-  const skillsResults = db.prepare("SELECT * FROM skills ORDER BY category, proficiency DESC, name").all();
-  const velogPosts = await velogPostsPromise;
-
-  const personalInfo: PersonalInfoData = {};
-  for (const row of personalInfoResults as Array<{
-    key: string;
-    value: string;
-  }>) {
-    personalInfo[row.key as keyof PersonalInfoData] = row.value;
-  }
-
-  const ownerName = personalInfo.name || "Portfolio Owner";
-  const ownerPosition = personalInfo.title || "Developer";
+  const rows = db.prepare("SELECT key, value FROM personal_info").all() as Array<{ key: string; value: string }>;
+  const personalInfo: PersonalInfoData = Object.fromEntries(rows.map(row => [row.key, row.value]));
+  const username = getVelogUsername(personalInfo.velog);
+  const postsPromise = username ? fetchVelogPosts(username, 3) : Promise.resolve([]);
+  // Only fields needed by MAIN are serialized; project bodies and admin metadata stay on the server.
+  const projects = db.prepare(`
+    SELECT id, content_key, title, subtitle, description, image_url, tech_stack,
+      category, status, status_label, development_status, deployment_status,
+      display_group, started_at, ended_at, period_label, github_url, demo_url, demo_label
+    FROM projects WHERE display_group != 'hidden'
+    ORDER BY CASE display_group WHEN 'professional' THEN 0 WHEN 'personal' THEN 1 ELSE 2 END,
+      order_index ASC, id ASC
+  `).all() as MainProject[];
+  const experiences = db.prepare("SELECT * FROM experiences ORDER BY order_index ASC, id ASC").all() as Experience[];
+  const groups = db.prepare("SELECT * FROM skill_groups ORDER BY order_index ASC, id ASC").all() as SkillGroup[];
+  const skills = db.prepare("SELECT * FROM skills ORDER BY order_index ASC, name ASC").all() as Skill[];
 
   return {
     personalInfo,
-    projects: projectsResults as unknown as Project[],
-    experiences: experiencesResults as unknown as Experience[],
-    skills: skillsResults as unknown as Skill[],
-    velogPosts,
-    ownerName,
-    ownerPosition,
+    projects,
+    experiences: experiences.map(experience => prepareExperience(experience, projects)),
+    skillSections: prepareSkillSections(groups, skills),
+    heroKeywords: [...new Set(parseHeroKeywords(personalInfo.hero_keywords))],
+    velogPosts: await postsPromise,
     profileImageVersion: getProfileImageVersion(),
   };
 };
 
+function HeroTitle({ title, name }: { title: string; name?: string }) {
+  if (title.includes("\n")) {
+    return title.split("\n").map((line, index) => (
+      <span key={index} className={index === 1 ? "text-accent" : undefined}>{index > 0 && <br />}{line}</span>
+    ));
+  }
+  const nameIndex = name ? title.indexOf(name) : -1;
+  if (name && nameIndex >= 0) {
+    return <>{title.slice(0, nameIndex)}<span className="text-accent">{name}</span>{title.slice(nameIndex + name.length)}</>;
+  }
+  return title;
+}
+
+function ContactLinks({ info, primary = false }: { info: PersonalInfoData; primary?: boolean }) {
+  const links = [
+    ...(info.email?.trim() ? [{ label: "이메일", href: `mailto:${info.email.trim()}`, external: false }] : []),
+    ...[{ label: "GitHub", href: safeHttpUrl(info.github) }, { label: "Velog", href: safeHttpUrl(info.velog) }]
+      .flatMap(link => link.href ? [{ ...link, href: link.href, external: true }] : []),
+  ];
+  return links.map((link, index) => (
+    <a key={link.label} href={link.href} target={link.external ? "_blank" : undefined} rel={link.external ? "noopener noreferrer" : undefined}
+      className={primary ? index === 0 ? "inline-flex min-h-11 items-center justify-center rounded-lg bg-primary px-5 py-2 text-sm font-medium text-primary-foreground transition-colors hover:bg-primary/90" : "contact-button" : "text-link"}
+      aria-label={link.external ? `${link.label} (새 탭)` : undefined}>
+      {link.label}{link.external && <span className="ml-2" aria-hidden="true">↗</span>}
+    </a>
+  ));
+}
+
 export default function Index() {
-  const { personalInfo, projects, experiences, skills, velogPosts, ownerName, profileImageVersion } =
-    useLoaderData<typeof loader>();
-
-  // 카테고리별로 스킬 그룹핑
-  const skillsByCategory = skills.reduce((acc, skill) => {
-    const category = skill.category;
-    if (!acc[category]) {
-      acc[category] = [];
-    }
-    acc[category].push(skill);
-    return acc;
-  }, {} as Record<string, Skill[]>);
-
-  // 카테고리명을 한국어로 변환
-  const getCategoryLabel = (category: string) => {
-    const categoryConfig = SKILL_CATEGORIES.find(
-      (cat) => cat.value === category
-    );
-    return categoryConfig ? categoryConfig.label : category;
-  };
-
-  // 카테고리 순서 정의
-  const categoryOrder = ["frontend", "backend", "database", "tools"];
-
-  // 순서대로 카테고리 정렬
-  const sortedCategories = categoryOrder.filter(
-    (category) => skillsByCategory[category]
-  );
-
-  const getName = () => ownerName;
-  const heroTitle = personalInfo.hero_title || `안녕하세요, ${ownerName}입니다`;
-  const nameIndex = heroTitle.indexOf(ownerName);
-  const getBio = () =>
-    personalInfo.bio || "사용자 경험을 중시하는 Frontend Developer입니다.";
-
-  const getLocation = () => personalInfo.location || "Seoul, South Korea";
+  const { personalInfo, projects, experiences, skillSections, heroKeywords, velogPosts, profileImageVersion } = useLoaderData<typeof loader>();
+  const heroTitle = personalInfo.hero_title || (personalInfo.name ? `안녕하세요, ${personalInfo.name}입니다` : "포트폴리오");
+  const projectGroups = (["professional", "personal", "research_other"] as const).map(group => ({
+    group,
+    projects: projects.filter(project => group === "research_other"
+      ? project.display_group !== "professional" && project.display_group !== "personal"
+      : project.display_group === group),
+  })).filter(group => group.projects.length);
 
   return (
-    <div className="min-h-screen bg-linear-to-br from-blue-50 via-white to-purple-50 dark:from-gray-900 dark:via-gray-800 dark:to-gray-900 transition-colors">
-      {/* 테마 토글 버튼 - 고정 위치 */}
-      <div className="fixed top-4 right-4 z-50">
-        <ThemeToggle />
-      </div>
+    <>
+      <SiteHeader ownerName={personalInfo.name} />
+      <main id="main" tabIndex={-1} className="portfolio-main page-container pb-16 md:pb-24">
+        <section id="top" aria-label="소개" className="py-12 text-center md:py-16 lg:py-20">
+          {profileImageVersion ? (
+            <img src={`/profile-image?v=${profileImageVersion}`} alt={personalInfo.name ? `${personalInfo.name} 프로필` : "프로필"} width="96" height="96" className="mx-auto mb-5 size-24 rounded-full object-contain" onError={event => { event.currentTarget.style.display = "none"; }} />
+          ) : personalInfo.name && (
+            <div aria-hidden="true" className="mx-auto mb-5 flex size-24 items-center justify-center rounded-full bg-surface-subtle text-3xl font-bold text-accent">{personalInfo.name.charAt(0)}</div>
+          )}
+          {personalInfo.title && <p className="mb-4 text-sm font-medium text-muted-foreground md:text-base">{personalInfo.title}</p>}
+          <h1 className="mx-auto max-w-4xl text-[34px] leading-[1.25] font-bold tracking-tight md:text-5xl lg:text-[56px]"><HeroTitle title={heroTitle} name={personalInfo.name} /></h1>
+          {personalInfo.bio && <p className="mx-auto mt-6 max-w-[700px] whitespace-pre-wrap text-base leading-7 text-muted-foreground">{personalInfo.bio}</p>}
+          {heroKeywords.length > 0 && <ul aria-label="핵심 키워드" className="mt-5 flex flex-wrap justify-center gap-2">{heroKeywords.map(keyword => <li key={keyword} className="rounded-md bg-surface-subtle px-3 py-1.5 text-sm text-muted-foreground">{keyword}</li>)}</ul>}
+          {personalInfo.location && <p className="mt-5 text-sm text-secondary-foreground">{personalInfo.location}</p>}
+          <div className="mt-6 flex flex-wrap justify-center gap-3"><ContactLinks info={personalInfo} primary /></div>
+        </section>
 
-      {/* Hero Section */}
-      <div className="max-w-7xl mx-auto px-4 py-20 md:py-32">
-        <div className="text-center">
-          <div className="mb-8">
-            {profileImageVersion ? (
-              <img
-                src={`/profile-image?v=${profileImageVersion}`}
-                alt={getName()}
-                className="w-32 h-32 mx-auto mb-6 rounded-full object-cover shadow-lg"
-              />
-            ) : (
-              <div className="w-32 h-32 mx-auto mb-6 bg-linear-to-br from-blue-400 to-purple-500 dark:from-blue-500 dark:to-purple-600 rounded-full flex items-center justify-center shadow-lg">
-                <span className="text-4xl font-bold text-white">
-                  {getName().charAt(0)}
-                </span>
-              </div>
-            )}
-          </div>
+        <div className="space-y-16 md:space-y-20 lg:space-y-24">
+          <section id="experience" aria-labelledby="experience-heading">
+            <SectionHeading id="experience-heading" title={personalInfo.section_experience_title || "실무 경력"} subtitle={personalInfo.section_experience_subtitle} />
+            {experiences.length ? <div className="space-y-6">{experiences.map(experience => <ExperienceCard key={experience.id} experience={experience} />)}</div> : <p className="text-muted-foreground">등록된 경력이 없습니다.</p>}
+          </section>
 
-          <h1 className="text-5xl md:text-7xl font-bold text-gray-900 dark:text-white mb-6 whitespace-pre-wrap">
-            {nameIndex === -1 ? (
-              heroTitle
-            ) : (
-              <>
-                {heroTitle.slice(0, nameIndex)}
-                <span className="bg-linear-to-r from-blue-600 to-purple-600 dark:from-blue-400 dark:to-purple-400 bg-clip-text text-transparent">
-                  {ownerName}
-                </span>
-                {heroTitle.slice(nameIndex + ownerName.length)}
-              </>
-            )}
-          </h1>
+          <section id="skills" aria-labelledby="skills-heading">
+            <SectionHeading id="skills-heading" title={personalInfo.section_skills_title || "기술 역량"} subtitle={personalInfo.section_skills_subtitle} />
+            {skillSections.length ? <SkillGroups sections={skillSections} /> : <p className="text-muted-foreground">등록된 기술이 없습니다.</p>}
+          </section>
 
-          <p className="text-xl md:text-2xl text-gray-600 dark:text-gray-300 mb-8 max-w-3xl mx-auto leading-relaxed whitespace-pre-wrap">
-            {getBio()}
-          </p>
-
-          <div className="flex flex-col sm:flex-row items-center justify-center gap-4 mb-12">
-            <div className="flex items-center text-gray-600 dark:text-gray-400">
-              <svg
-                className="w-5 h-5 mr-2"
-                fill="none"
-                stroke="currentColor"
-                viewBox="0 0 24 24"
-              >
-                <path
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  strokeWidth={2}
-                  d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z"
-                />
-                <path
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  strokeWidth={2}
-                  d="M15 11a3 3 0 11-6 0 3 3 0 016 0z"
-                />
-              </svg>
-              {getLocation()}
-            </div>
-          </div>
-
-          <div className="flex flex-wrap justify-center gap-4">
-            {personalInfo.email && (
-              <a
-                href={`mailto:${personalInfo.email}`}
-                className="inline-flex items-center px-6 py-3 rounded-lg bg-white dark:bg-gray-800 text-gray-700 dark:text-gray-300 font-medium hover:bg-gray-50 dark:hover:bg-gray-700 transition-all duration-200 shadow-lg hover:shadow-xl border border-gray-200 dark:border-gray-700"
-              >
-                <svg
-                  className="w-5 h-5 mr-2"
-                  fill="none"
-                  stroke="currentColor"
-                  viewBox="0 0 24 24"
-                >
-                  <path
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                    strokeWidth={2}
-                    d="M3 8l7.89 5.26a2 2 0 002.22 0L21 8M5 19h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z"
-                  />
-                </svg>
-                이메일 보내기
-              </a>
-            )}
-            {personalInfo.github && (
-              <a
-                href={personalInfo.github}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="inline-flex items-center px-6 py-3 rounded-lg bg-gray-900 dark:bg-gray-700 text-white font-medium hover:bg-gray-800 dark:hover:bg-gray-600 transition-all duration-200 shadow-lg hover:shadow-xl"
-              >
-                <svg
-                  className="w-5 h-5 mr-2"
-                  fill="currentColor"
-                  viewBox="0 0 24 24"
-                >
-                  <path d="M12 0c-6.626 0-12 5.373-12 12 0 5.302 3.438 9.8 8.207 11.387.599.111.793-.261.793-.577v-2.234c-3.338.726-4.033-1.416-4.033-1.416-.546-1.387-1.333-1.756-1.333-1.756-1.089-.745.083-.729.083-.729 1.205.084 1.839 1.237 1.839 1.237 1.07 1.834 2.807 1.304 3.492.997.107-.775.418-1.305.762-1.604-2.665-.305-5.467-1.334-5.467-5.931 0-1.311.469-2.381 1.236-3.221-.124-.303-.535-1.524.117-3.176 0 0 1.008-.322 3.301 1.23.957-.266 1.983-.399 3.003-.404 1.02.005 2.047.138 3.006.404 2.291-1.552 3.297-1.23 3.297-1.23.653 1.653.242 2.874.118 3.176.77.84 1.235 1.911 1.235 3.221 0 4.609-2.807 5.624-5.479 5.921.43.372.823 1.102.823 2.222v3.293c0 .319.192.694.801.576 4.765-1.589 8.199-6.086 8.199-11.386 0-6.627-5.373-12-12-12z" />
-                </svg>
-                GitHub
-              </a>
-            )}
-            {personalInfo.velog && (
-              <a
-                href={personalInfo.velog}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="inline-flex items-center px-6 py-3 rounded-lg bg-green-600 dark:bg-green-700 text-white font-medium hover:bg-green-700 dark:hover:bg-green-600 transition-all duration-200 shadow-lg hover:shadow-xl"
-              >
-                <div className="w-5 h-5 mr-2 bg-white rounded-full flex items-center justify-center">
-                  <span className="text-green-600 dark:text-green-700 text-xs font-bold">
-                    V
-                  </span>
-                </div>
-                Velog
-              </a>
-            )}
-          </div>
-        </div>
-      </div>
-
-      {/* Projects */}
-      <div className="max-w-7xl mx-auto px-4 py-16 md:py-24">
-        <div className="text-center mb-16">
-          <h2 className="text-4xl md:text-5xl font-bold text-gray-900 dark:text-white mb-4">
-            Featured Projects
-          </h2>
-          <p className="text-xl text-gray-600 dark:text-gray-300">
-            개발하며 성장해온 프로젝트들입니다
-          </p>
-        </div>
-
-        {projects.length === 0 ? (
-          <div className="text-center py-16">
-            <div className="w-24 h-24 mx-auto mb-6 bg-gray-100 dark:bg-gray-800 rounded-full flex items-center justify-center">
-              <svg
-                className="w-12 h-12 text-gray-400 dark:text-gray-500"
-                fill="none"
-                stroke="currentColor"
-                viewBox="0 0 24 24"
-              >
-                <path
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  strokeWidth={2}
-                  d="M19 11H5m14 0a2 2 0 012 2v6a2 2 0 01-2 2H5a2 2 0 01-2-2v-6a2 2 0 012-2m14 0V9a2 2 0 00-2-2M5 9a2 2 0 012-2m0 0V5a2 2 0 012-2h6a2 2 0 012 2v2M7 7h10"
-                />
-              </svg>
-            </div>
-            <h3 className="text-xl font-semibold text-gray-900 dark:text-white mb-2">
-              아직 프로젝트가 등록되지 않았습니다
-            </h3>
-            <p className="text-gray-600 dark:text-gray-400 mb-6">
-              관리자 페이지에서 프로젝트를 추가해보세요!
-            </p>
-            <a
-              href="/admin"
-              className="inline-flex items-center px-6 py-3 rounded-lg bg-blue-600 dark:bg-blue-700 text-white font-medium hover:bg-blue-700 dark:hover:bg-blue-600 transition-colors"
-            >
-              관리자 페이지로 이동
-            </a>
-          </div>
-        ) : (
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8">
-            {projects.map((project) => (
-              <ProjectCard key={project.id} project={project} />
-            ))}
-          </div>
-        )}
-      </div>
-      {/* Experience & Career */}
-      <div className="max-w-7xl mx-auto px-4 py-16 md:py-24">
-        <div className="text-center mb-16">
-          <h2 className="text-4xl md:text-5xl font-bold text-gray-900 dark:text-white mb-4">
-            Experience & Career
-          </h2>
-          <p className="text-xl text-gray-600 dark:text-gray-300">
-            함께 성장해온 경력과 경험들입니다
-          </p>
-        </div>
-
-        {experiences.length === 0 ? (
-          <div className="text-center py-16">
-            <div className="w-24 h-24 mx-auto mb-6 bg-gray-100 dark:bg-gray-800 rounded-full flex items-center justify-center">
-              <svg
-                className="w-12 h-12 text-gray-400 dark:text-gray-500"
-                fill="none"
-                stroke="currentColor"
-                viewBox="0 0 24 24"
-              >
-                <path
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  strokeWidth={2}
-                  d="M21 13.255A23.931 23.931 0 0112 15c-3.183 0-6.22-.62-9-1.745M16 6V4a2 2 0 00-2-2h-4a2 2 0 00-2-2v2m8 0V6a2 2 0 012 2v6a2 2 0 01-2 2H6a2 2 0 01-2-2V8a2 2 0 012-2V6m8 0H8"
-                />
-              </svg>
-            </div>
-            <h3 className="text-xl font-semibold text-gray-900 dark:text-white mb-2">
-              아직 경력이 등록되지 않았습니다
-            </h3>
-            <p className="text-gray-600 dark:text-gray-400 mb-6">
-              관리자 페이지에서 경력을 추가해보세요!
-            </p>
-            <a
-              href="/admin"
-              className="inline-flex items-center px-6 py-3 rounded-lg bg-blue-600 dark:bg-blue-700 text-white font-medium hover:bg-blue-700 dark:hover:bg-blue-600 transition-colors"
-            >
-              관리자 페이지로 이동
-            </a>
-          </div>
-        ) : (
-          <div className="max-w-4xl mx-auto space-y-6">
-            {experiences.map((experience) => (
-              <ExperienceCard key={experience.id} experience={experience} />
-            ))}
-          </div>
-        )}
-      </div>
-      {/* Skills & Technologies */}
-      <div className="bg-white/50 dark:bg-gray-800/50 backdrop-blur-xs transition-colors">
-        <div className="max-w-7xl mx-auto px-4 py-12 md:py-16">
-          <div className="text-center mb-12">
-            <h2 className="text-3xl md:text-4xl font-bold text-gray-900 dark:text-white mb-4">
-              Skills & Technologies
-            </h2>
-            <p className="text-lg text-gray-600 dark:text-gray-300">
-              저와 함께 작업할 수 있는 기술 스택입니다
-            </p>
-          </div>
-
-          {skills.length === 0 ? (
-            <div className="text-center py-12">
-              <div className="w-16 h-16 mx-auto mb-4 bg-gray-100 dark:bg-gray-800 rounded-full flex items-center justify-center">
-                <svg
-                  className="w-8 h-8 text-gray-400 dark:text-gray-500"
-                  fill="none"
-                  stroke="currentColor"
-                  viewBox="0 0 24 24"
-                >
-                  <path
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                    strokeWidth={2}
-                    d="M19.428 15.428a2 2 0 00-1.022-.547l-2.387-.477a6 6 0 00-3.86.517l-.318.158a6 6 0 01-3.86.517L6.05 15.21a2 2 0 00-1.806.547M8 4h8l-1 1v5.172a2 2 0 00.586 1.414l5 5c1.26 1.26.367 3.414-1.415 3.414H4.828c-1.782 0-2.674-2.154-1.414-3.414l5-5A2 2 0 009 10.172V5L8 4z"
-                  />
-                </svg>
-              </div>
-              <h3 className="text-lg font-semibold text-gray-900 dark:text-white mb-2">
-                아직 스킬이 등록되지 않았습니다
-              </h3>
-              <p className="text-gray-600 dark:text-gray-400 mb-4">
-                관리자 페이지에서 기술 스택을 추가해보세요!
-              </p>
-              <a
-                href="/admin"
-                className="inline-flex items-center px-4 py-2 rounded-lg bg-blue-600 dark:bg-blue-700 text-white font-medium hover:bg-blue-700 dark:hover:bg-blue-600 transition-colors"
-              >
-                관리자 페이지로 이동
-              </a>
-            </div>
-          ) : (
-            <div className="max-w-4xl mx-auto space-y-8">
-              {sortedCategories.map((category) => (
-                <div
-                  key={category}
-                  className="bg-white dark:bg-gray-800 rounded-lg shadow-xs border border-gray-100 dark:border-gray-700 p-6 transition-colors"
-                >
-                  <h3 className="text-xl font-semibold text-gray-900 dark:text-white mb-4">
-                    {getCategoryLabel(category)}
-                  </h3>
-                  <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4">
-                    {skillsByCategory[category].map((skill) => (
-                      <SkillCard key={skill.id} skill={skill} />
-                    ))}
-                  </div>
+          <section id="projects" aria-labelledby="projects-heading">
+            <SectionHeading id="projects-heading" title={personalInfo.section_projects_title || "주요 프로젝트"} subtitle={personalInfo.section_projects_subtitle} />
+            {projectGroups.length ? <div className="space-y-10">
+              {projectGroups.map(({ group, projects: items }) => (
+                <div key={group}>
+                  <h3 className="mb-5 text-lg font-semibold md:text-xl">{getDisplayGroupLabel(group)}</h3>
+                  {group === "research_other" ? <div className="divide-y divide-border overflow-hidden rounded-xl border border-border bg-surface">{items.map(project => <ProjectListItem key={project.id} project={project} />)}</div> : <div className={`grid gap-5 md:grid-cols-2 ${group === "personal" ? "lg:grid-cols-3" : ""}`}>{items.map(project => <ProjectCard key={project.id} project={project} />)}</div>}
                 </div>
               ))}
-            </div>
-          )}
-        </div>
-      </div>
-      {/* Latest Blog Posts */}
-      <div className="max-w-7xl mx-auto px-4 py-16 md:py-24">
-        <div className="text-center mb-16">
-          <h2 className="text-4xl md:text-5xl font-bold text-gray-900 dark:text-white mb-4">
-            Latest Blog Posts
-          </h2>
-          <p className="text-xl text-gray-600 dark:text-gray-300">
-            벨로그에서 최근 작성한 글들입니다
-          </p>
-        </div>
+            </div> : <p className="text-muted-foreground">등록된 프로젝트가 없습니다.</p>}
+          </section>
 
-        {velogPosts.length === 0 ? (
-          <div className="text-center py-16">
-            <div className="w-24 h-24 mx-auto mb-6 bg-gray-100 dark:bg-gray-800 rounded-full flex items-center justify-center">
-              <svg
-                className="w-12 h-12 text-gray-400 dark:text-gray-500"
-                fill="none"
-                stroke="currentColor"
-                viewBox="0 0 24 24"
-              >
-                <path
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  strokeWidth={2}
-                  d="M19 20H5a2 2 0 01-2-2V6a2 2 0 012-2h10a2 2 0 012 2v1m2 13a2 2 0 01-2-2V7m2 13a2 2 0 002-2V9a2 2 0 00-2-2h-2m-4-3H9M7 16h6M7 8h6v4H7V8z"
-                />
-              </svg>
-            </div>
-            <h3 className="text-xl font-semibold text-gray-900 dark:text-white mb-2">
-              아직 블로그 글이 없습니다
-            </h3>
-            <p className="text-gray-600 dark:text-gray-400 mb-6">
-              벨로그에 글을 작성해보세요!
-            </p>
-            {personalInfo.velog && (
-              <a
-                href={personalInfo.velog}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="inline-flex items-center px-6 py-3 rounded-lg bg-green-600 dark:bg-green-700 text-white font-medium hover:bg-green-700 dark:hover:bg-green-600 transition-colors"
-              >
-                벨로그 바로가기
-              </a>
-            )}
-          </div>
-        ) : (
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8">
-            {velogPosts.map((post, index) => (
-              <div
-                key={index}
-                className="bg-white dark:bg-gray-800 rounded-lg shadow-lg hover:shadow-xl dark:shadow-gray-900/20 transition-shadow duration-300 overflow-hidden border border-gray-100 dark:border-gray-700"
-              >
-                <div className="p-6">
-                  <h3 className="text-lg font-semibold text-gray-900 dark:text-white mb-3 line-clamp-2">
-                    {post.title}
-                  </h3>
-                  <p className="text-gray-600 dark:text-gray-400 mb-4 line-clamp-3 text-sm leading-relaxed">
-                    {post.description}
-                  </p>
-                  <div className="flex items-center justify-between">
-                    <span className="text-xs text-gray-500 dark:text-gray-400">
-                      {new Date(post.pubDate).toLocaleDateString("ko-KR", {
-                        year: "numeric",
-                        month: "long",
-                        day: "numeric",
-                      })}
-                    </span>
-                    <a
-                      href={post.link}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="inline-flex items-center text-green-600 dark:text-green-400 hover:text-green-800 dark:hover:text-green-300 text-sm font-medium"
-                    >
-                      읽어보기
-                      <svg
-                        className="w-4 h-4 ml-1"
-                        fill="none"
-                        stroke="currentColor"
-                        viewBox="0 0 24 24"
-                      >
-                        <path
-                          strokeLinecap="round"
-                          strokeLinejoin="round"
-                          strokeWidth={2}
-                          d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14"
-                        />
-                      </svg>
-                    </a>
-                  </div>
-                </div>
-              </div>
-            ))}
-          </div>
-        )}
-      </div>
-    </div>
+          <section id="blog" aria-labelledby="blog-heading">
+            <SectionHeading id="blog-heading" title="블로그" subtitle="최근 작성한 글입니다." />
+            {velogPosts.length ? <div className="grid gap-5 md:grid-cols-2 lg:grid-cols-3">
+              {velogPosts.map((post, index) => {
+                const href = safeHttpUrl(post.link);
+                const date = new Date(post.pubDate);
+                return (
+                  <article key={index} className="flex min-w-0 flex-col rounded-xl border border-border bg-surface p-5 transition-colors hover:border-accent/50 md:p-6">
+                    <h3 className="text-lg leading-relaxed font-semibold">{href ? <a href={href} target="_blank" rel="noopener noreferrer" className="rounded-sm underline-offset-4 hover:text-accent hover:underline">{post.title}</a> : post.title}</h3>
+                    <p className="mt-3 line-clamp-3 text-sm leading-7 text-muted-foreground">{post.description}</p>
+                    <div className="mt-auto flex flex-wrap items-center justify-between gap-x-4 pt-5">
+                      {!Number.isNaN(date.getTime()) && <time dateTime={date.toISOString()} className="text-[13px] text-secondary-foreground">{date.toLocaleDateString("ko-KR", { year: "numeric", month: "long", day: "numeric", timeZone: "Asia/Seoul" })}</time>}
+                      {href && <a href={href} target="_blank" rel="noopener noreferrer" aria-label={`${post.title} 읽어보기 (새 탭)`} className="text-link">읽어보기 <span aria-hidden="true">↗</span></a>}
+                    </div>
+                  </article>
+                );
+              })}
+            </div> : <div className="rounded-xl border border-border bg-surface p-6 text-muted-foreground">
+              <p>지금은 표시할 블로그 글이 없습니다.</p>
+              {safeHttpUrl(personalInfo.velog) && <a href={personalInfo.velog} target="_blank" rel="noopener noreferrer" className="text-link mt-2">Velog에서 글 보기 <span aria-hidden="true">↗</span></a>}
+            </div>}
+          </section>
+        </div>
+      </main>
+      <footer className="border-t border-border">
+        <div className="page-container flex flex-col items-start justify-between gap-3 py-8 sm:flex-row sm:items-center">
+          <p className="text-sm text-secondary-foreground">{personalInfo.name ? `${personalInfo.name} · 포트폴리오` : "포트폴리오"}</p>
+          <div className="flex flex-wrap gap-x-6 gap-y-2"><ContactLinks info={personalInfo} /></div>
+        </div>
+      </footer>
+    </>
   );
 }

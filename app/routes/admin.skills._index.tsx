@@ -1,376 +1,103 @@
 import { useMemo } from "react";
-import Toast, { type Notice } from "~/components/admin/Toast";
+import { Form, Link, redirect, useActionData, useLoaderData, useNavigation, useSearchParams, type ActionFunctionArgs, type LoaderFunctionArgs } from "react-router";
 import { db } from "~/lib/db.server";
-import { ActionFunctionArgs, LoaderFunctionArgs, Form, Link, useActionData, useLoaderData, useLocation } from "react-router";
-import { Skill } from "~/types/skill";
+import { requireAdmin } from "~/utils/auth";
+import type { Skill, SkillGroup } from "~/types/skill";
 import { SKILL_CATEGORIES } from "~/utils/categories";
+import { readForm, validateSkill, validateSkillGroup } from "~/lib/portfolio/admin";
+import { Feedback, Field, Input, Select, Section, Submit, buttonClass, inputClass } from "~/components/admin/FormFields";
 
 export const loader = async ({ request }: LoaderFunctionArgs) => {
-  const edit = new URL(request.url).searchParams.get("edit");
-  const editing = edit && /^\d+$/.test(edit) ? db.prepare("SELECT * FROM skills WHERE id = ?").get(edit) as Skill | undefined : undefined;
-  const skills = db.prepare(
-    "SELECT * FROM skills ORDER BY category, proficiency DESC, name"
-  ).all();
-
+  await requireAdmin(request);
+  const params = new URL(request.url).searchParams;
   return {
-    skills: skills as unknown as Skill[],
-    categories: SKILL_CATEGORIES,
-    editing: editing ?? null,
+    skills: db.prepare("SELECT * FROM skills ORDER BY order_index, name").all() as Skill[],
+    groups: db.prepare("SELECT * FROM skill_groups ORDER BY CASE tier WHEN 'core' THEN 0 ELSE 1 END, order_index, id").all() as SkillGroup[],
+    editing: params.get("edit") ? db.prepare("SELECT * FROM skills WHERE id = ?").get(params.get("edit")) as Skill | undefined : null,
+    editingGroup: params.get("group") ? db.prepare("SELECT * FROM skill_groups WHERE id = ?").get(params.get("group")) as SkillGroup | undefined : null,
   };
 };
-
-type ActionData = {
-  success?: boolean;
-  error?: string;
-  action?: string;
-};
-
-function readSkillForm(formData: FormData) {
-  const name = formData.get("name")?.toString();
-  const category = formData.get("category")?.toString();
-  const iconName = formData.get("icon_name")?.toString() || null;
-  const rawProficiency = formData.get("proficiency")?.toString();
-  const proficiency = Number(rawProficiency);
-  if (!name || !category) return { error: "스킬 이름과 카테고리는 필수입니다." };
-  if (!rawProficiency || !Number.isInteger(proficiency) || proficiency < 1 || proficiency > 4) return { error: "숙련도는 1부터 4까지의 정수여야 합니다." };
-  return { values: { name, category, iconName, proficiency } };
-}
-
 export const action = async ({ request }: ActionFunctionArgs) => {
-  const formData = await request.formData();
-  const action = formData.get("_action")?.toString();
-
+  await requireAdmin(request);
+  const values = readForm(await request.formData());
+  const action = values._action;
   try {
-    if (action === "delete") {
-      const skillId = formData.get("skillId")?.toString();
-
-      if (!skillId) {
-        return { error: "스킬 ID가 필요합니다." };
-      }
-
-      db.prepare("DELETE FROM skills WHERE id = ?")
-        .run(skillId);
-
-      return { success: true, action: "delete" };
-    }
-
-    if (action === "add" || action === "update") {
-      const result = readSkillForm(formData);
-      if (result.error) return { error: result.error };
-      const { name, category, proficiency, iconName } = result.values!;
-      const id = formData.get("skillId")?.toString();
-      if (action === "update" && !id) return { error: "스킬 ID가 필요합니다." };
-      const existingSkill = db.prepare("SELECT id FROM skills WHERE name = ? AND id != ?").get(name, id || 0);
-      if (existingSkill) return { error: "이미 존재하는 스킬입니다." };
-      try {
-        if (action === "update") {
-          const updated = db.prepare("UPDATE skills SET name = ?, category = ?, proficiency = ?, icon_name = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?").run(name, category, proficiency, iconName, id);
-          if (!updated.changes) return { error: "스킬을 찾을 수 없습니다." };
-        } else {
-          db.prepare("INSERT INTO skills (name, category, proficiency, icon_name) VALUES (?, ?, ?, ?)").run(name, category, proficiency, iconName);
-        }
-        return { success: true, action };
-      } catch (dbError) {
-        console.error("DB Insert Error:", dbError);
-        console.error("Values:", { name, category, proficiency, iconName });
-        const errorMessage = dbError instanceof Error ? dbError.message : String(dbError);
-        return { error: `데이터베이스 저장 중 오류가 발생했습니다: ${errorMessage}` };
-      }
-    }
-
-    return { error: "올바르지 않은 요청입니다." };
-  } catch {
-    return { error: "스킬 처리 중 오류가 발생했습니다." };
-  }
+    if (action === "delete-group") {
+      const result = db.transaction(() => {
+        db.prepare("UPDATE skills SET group_id = NULL, updated_at = CURRENT_TIMESTAMP WHERE group_id = ?").run(values.groupId || null);
+        return db.prepare("DELETE FROM skill_groups WHERE id = ?").run(values.groupId || null);
+      })();
+      if (!result.changes) return { error: "기술 그룹을 찾을 수 없습니다.", values };
+    } else if (action === "add-group" || action === "update-group") {
+      const errors = validateSkillGroup(values);
+      if (db.prepare("SELECT id FROM skill_groups WHERE group_key = ? AND id != ?").get(values.group_key || "", values.groupId || 0)) errors.group_key = "이미 사용 중인 그룹 키입니다.";
+      if (Object.keys(errors).length) return { errors, values };
+      const bindings = [values.label.trim(), values.group_key, values.tier, values.description || null, Number(values.order_index)];
+      if (action === "update-group") {
+        const result = db.prepare("UPDATE skill_groups SET label = ?, group_key = ?, tier = ?, description = ?, order_index = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?").run(...bindings, values.groupId || null);
+        if (!result.changes) return { error: "기술 그룹을 찾을 수 없습니다.", values };
+      } else db.prepare("INSERT INTO skill_groups (label, group_key, tier, description, order_index) VALUES (?, ?, ?, ?, ?)").run(...bindings);
+    } else if (action === "delete") {
+      if (!db.prepare("DELETE FROM skills WHERE id = ?").run(values.skillId || null).changes) return { error: "기술을 찾을 수 없습니다.", values };
+    } else if (action === "add" || action === "update") {
+      const current = action === "update" ? db.prepare("SELECT * FROM skills WHERE id = ?").get(values.skillId || null) as Skill | undefined : undefined;
+      if (action === "update" && !current) return { error: "기술을 찾을 수 없습니다.", values };
+      const ids = (db.prepare("SELECT id FROM skill_groups").all() as { id: number }[]).map(row => row.id);
+      const errors = validateSkill(values, ids, current?.category);
+      if (db.prepare("SELECT id FROM skills WHERE name = ? AND id != ?").get(values.name?.trim() || "", values.skillId || 0)) errors.name = "이미 등록된 기술 이름입니다.";
+      if (Object.keys(errors).length) return { errors, values };
+      const bindings = [values.name.trim(), values.category, Number(values.proficiency), values.icon_name || null, values.group_id ? Number(values.group_id) : null, Number(values.order_index)];
+      if (current) db.prepare("UPDATE skills SET name = ?, category = ?, proficiency = ?, icon_name = ?, group_id = ?, order_index = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?").run(...bindings, current.id);
+      else db.prepare("INSERT INTO skills (name, category, proficiency, icon_name, group_id, order_index) VALUES (?, ?, ?, ?, ?, ?)").run(...bindings);
+    } else return { error: "올바르지 않은 요청입니다.", values };
+    return redirect(`/admin/skills?saved=${Date.now()}`);
+  } catch { return { error: "기술 정보 저장 중 오류가 발생했습니다.", values }; }
 };
-
 export default function Skills() {
-  const { skills, categories, editing: loadedEditing } = useLoaderData<typeof loader>();
-  const actionData = useActionData<ActionData>();
-  const editing = actionData?.success && actionData.action === "update" ? null : loadedEditing;
-  const { pathname } = useLocation();
-  const notice = useMemo<Notice | null>(() => {
-    if (actionData?.success) return { tone: "success", message: actionData.action === "update" ? "스킬이 수정되었습니다." : actionData.action === "add" ? "새 스킬이 성공적으로 추가되었습니다!" : "스킬이 성공적으로 삭제되었습니다!" };
-    if (actionData?.error) return { tone: "error", message: actionData.error };
-    return null;
-  }, [actionData]);
-
-  // 숙련도 숫자를 문자열로 변환
-  const getProficiencyLabel = (proficiency: number): string => {
-    const labels: Record<number, string> = {
-      1: "초급",
-      2: "중급",
-      3: "고급",
-      4: "전문가",
-    };
-    return labels[proficiency] || "중급";
-  };
-
-  // 카테고리별로 스킬 그룹핑
-  const skillsByCategory = skills.reduce((acc, skill) => {
-    const category = skill.category;
-    if (!acc[category]) {
-      acc[category] = [];
-    }
-    acc[category].push(skill);
-    return acc;
-  }, {} as Record<string, Skill[]>);
-
-  return (
-    <div className="p-6 max-w-6xl mx-auto">
-      <div className="flex items-center justify-between mb-8">
-        <div>
-          <h1 className="text-3xl font-bold text-gray-900 dark:text-white mb-2">
-            스킬 관리
-          </h1>
-          <p className="text-gray-600 dark:text-gray-400">
-            보유 기술 스택을 관리하세요
-          </p>
-        </div>
-        <Link
-          to="/admin"
-          className="inline-flex items-center px-4 py-2 border border-transparent text-sm font-medium rounded-md text-white bg-blue-600 dark:bg-blue-700 hover:bg-blue-700 dark:hover:bg-blue-600 transition-colors"
-        >
-          대시보드로 이동
-        </Link>
-      </div>
-
-      <Toast notice={notice} />
-
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
-        {/* 기존 스킬 리스트 */}
-        <div className="bg-white dark:bg-gray-800 rounded-lg shadow-xs border border-gray-200 dark:border-gray-700 p-6 transition-colors">
-          <h2 className="text-xl font-semibold text-gray-900 dark:text-white mb-4">
-            현재 보유 스킬 ({skills.length}개)
-          </h2>
-
-          {skills.length === 0 ? (
-            <div className="text-center py-8">
-              <div className="w-16 h-16 mx-auto mb-4 bg-gray-100 dark:bg-gray-700 rounded-full flex items-center justify-center">
-                <svg
-                  className="w-8 h-8 text-gray-400 dark:text-gray-500"
-                  fill="none"
-                  stroke="currentColor"
-                  viewBox="0 0 24 24"
-                >
-                  <path
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                    strokeWidth={2}
-                    d="M19.428 15.428a2 2 0 00-1.022-.547l-2.387-.477a6 6 0 00-3.86.517l-.318.158a6 6 0 01-3.86.517L6.05 15.21a2 2 0 00-1.806.547M8 4h8l-1 1v5.172a2 2 0 00.586 1.414l5 5c1.26 1.26.367 3.414-1.415 3.414H4.828c-1.782 0-2.674-2.154-1.414-3.414l5-5A2 2 0 009 10.172V5L8 4z"
-                  />
-                </svg>
-              </div>
-              <p className="text-gray-500 dark:text-gray-400">
-                등록된 스킬이 없습니다.
-              </p>
-            </div>
-          ) : (
-            Object.entries(skillsByCategory).map(
-              ([category, categorySkills]) => {
-                const categoryInfo = categories.find(
-                  (cat) => cat.value === category
-                );
-                return (
-                  <div key={category} className="mb-6 last:mb-0">
-                    <h3 className="text-lg font-medium text-gray-900 dark:text-white mb-3 flex items-center">
-                      {categoryInfo?.label || category}
-                      <span className="ml-2 inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-gray-100 dark:bg-gray-700 text-gray-800 dark:text-gray-300">
-                        {categorySkills.length}
-                      </span>
-                    </h3>
-                    <div className="space-y-3">
-                      {categorySkills.map((skill) => (
-                        <div
-                          key={skill.id}
-                          className={`flex items-center justify-between p-3 bg-gray-50 dark:bg-gray-700 rounded-lg border transition-colors ${editing?.id === skill.id ? "border-blue-500 dark:border-blue-500" : "border-gray-200 dark:border-gray-600"}`}
-                        >
-                          <div className="flex items-center space-x-3">
-                            {skill.icon_name && (
-                              <img
-                                src={`https://cdn.simpleicons.org/${skill.icon_name}`}
-                                alt={`${skill.name} icon`}
-                                className="w-6 h-6"
-                                onError={(e) => {
-                                  e.currentTarget.style.display = "none";
-                                }}
-                              />
-                            )}
-                            <div>
-                              <span className="text-sm font-medium text-gray-900 dark:text-white">
-                                {skill.name}
-                              </span>
-                              <div className="flex items-center space-x-1 mt-1">
-                                <span
-                                  className={`inline-flex items-center px-2 py-0.5 rounded text-xs font-medium ${
-                                    skill.proficiency >= 3
-                                      ? "bg-green-100 dark:bg-green-900 text-green-800 dark:text-green-300"
-                                      : skill.proficiency >= 2
-                                      ? "bg-yellow-100 dark:bg-yellow-900 text-yellow-800 dark:text-yellow-300"
-                                      : "bg-red-100 dark:bg-red-900 text-red-800 dark:text-red-300"
-                                  }`}
-                                >
-                                  {getProficiencyLabel(skill.proficiency)}
-                                </span>
-                              </div>
-                            </div>
-                          </div>
-                          <div className="flex items-center gap-2">
-                            <Link to={`?edit=${skill.id}`} preventScrollReset aria-label={`${skill.name} 수정`} className="text-blue-600 dark:text-blue-400 hover:text-blue-800 dark:hover:text-blue-300 p-1 text-sm">수정</Link>
-                            <Form method="post" className="inline">
-                              <input
-                                type="hidden"
-                                name="_action"
-                                value="delete"
-                              />
-                              <input
-                                type="hidden"
-                                name="skillId"
-                                value={skill.id}
-                              />
-                              <button
-                                type="submit"
-                                className="text-red-600 dark:text-red-400 hover:text-red-800 dark:hover:text-red-300 p-1 transition-colors"
-                                onClick={(e) => {
-                                  if (!confirm("정말로 삭제하시겠습니까?")) {
-                                    e.preventDefault();
-                                  }
-                                }}
-                              >
-                                <svg
-                                  className="w-4 h-4"
-                                  fill="currentColor"
-                                  viewBox="0 0 20 20"
-                                >
-                                  <path
-                                    fillRule="evenodd"
-                                    d="M8.75 1A2.75 2.75 0 006 3.75v.443c-.795.077-1.584.176-2.365.298a.75.75 0 10.23 1.482l.149-.022.841 10.518A2.75 2.75 0 007.596 19h4.807a2.75 2.75 0 002.742-2.53l.841-10.52.149.023a.75.75 0 00.23-1.482A41.03 41.03 0 0014 4.193V3.75A2.75 2.75 0 0011.25 1h-2.5zM10 4c.84 0 1.673.025 2.5.075V3.75c0-.69-.56-1.25-1.25-1.25h-2.5c-.69 0-1.25.56-1.25 1.25v.325C8.327 4.025 9.16 4 10 4zM8.58 7.72a.75.75 0 00-1.5.06l.3 7.5a.75.75 0 101.5-.06l-.3-7.5zm4.34.06a.75.75 0 10-1.5-.06l-.3 7.5a.75.75 0 101.5.06l.3-7.5z"
-                                    clipRule="evenodd"
-                                  />
-                                </svg>
-                              </button>
-                            </Form>
-                          </div>
-                        </div>
-                      ))}
-                    </div>
-                  </div>
-                );
-              }
-            )
-          )}
-        </div>
-
-        {/* 새 스킬 추가 */}
-        <div className="bg-white dark:bg-gray-800 rounded-lg shadow-xs border border-gray-200 dark:border-gray-700 p-6 transition-colors">
-          <h2 className="text-xl font-semibold text-gray-900 dark:text-white mb-4">
-            {editing ? "스킬 수정" : "새 스킬 추가"}
-          </h2>
-
-          <Form key={editing?.id ?? "new"} method="post" className="space-y-4">
-            <input type="hidden" name="_action" value={editing ? "update" : "add"} />
-            {editing && <input type="hidden" name="skillId" value={editing.id} />}
-
-            <div>
-              <label
-                htmlFor="name"
-                className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1"
-              >
-                스킬 이름 *
-              </label>
-              <input
-                type="text"
-                id="name"
-                name="name"
-                defaultValue={editing?.name ?? ""}
-                placeholder="예: React, TypeScript, Next.js, Alpine.js"
-                className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md shadow-xs bg-white dark:bg-gray-700 text-gray-900 dark:text-white placeholder-gray-400 dark:placeholder-gray-500 focus:outline-hidden focus:ring-2 focus:ring-blue-500 focus:border-blue-500 transition-colors"
-                required
-              />
-            </div>
-
-            <div>
-              <label
-                htmlFor="category"
-                className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1"
-              >
-                카테고리 *
-              </label>
-              <select
-                id="category"
-                name="category"
-                defaultValue={editing?.category ?? ""}
-                className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md shadow-xs bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:outline-hidden focus:ring-2 focus:ring-blue-500 focus:border-blue-500 transition-colors"
-                required
-              >
-                <option value="">카테고리를 선택하세요</option>
-                {categories.map((category) => (
-                  <option key={category.value} value={category.value}>
-                    {category.label}
-                  </option>
-                ))}
-              </select>
-            </div>
-
-            <div>
-              <label
-                htmlFor="icon_name"
-                className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1"
-              >
-                아이콘 이름 (선택)
-              </label>
-              <input
-                type="text"
-                id="icon_name"
-                name="icon_name"
-                defaultValue={editing?.icon_name ?? ""}
-                placeholder="예: react, typescript, nextdotjs, alpinejs"
-                className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md shadow-xs bg-white dark:bg-gray-700 text-gray-900 dark:text-white placeholder-gray-400 dark:placeholder-gray-500 focus:outline-hidden focus:ring-2 focus:ring-blue-500 focus:border-blue-500 transition-colors"
-              />
-              <p className="mt-1 text-xs text-gray-500 dark:text-gray-400">
-                <a
-                  href="https://simpleicons.org/"
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="text-blue-600 dark:text-blue-400 hover:text-blue-800 dark:hover:text-blue-300 underline"
-                >
-                  Simple Icons
-                </a>
-                에서 검색 후 기술명을 그대로 입력하세요 (예: react, next.js,
-                vue.js)
-              </p>
-            </div>
-
-            <div>
-              <label
-                htmlFor="proficiency"
-                className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1"
-              >
-                숙련도
-              </label>
-              <select
-                id="proficiency"
-                name="proficiency"
-                className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md shadow-xs bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:outline-hidden focus:ring-2 focus:ring-blue-500 focus:border-blue-500 transition-colors"
-                defaultValue={editing?.proficiency ?? 2}
-              >
-                <option value="1">초급 (Beginner)</option>
-                <option value="2">중급 (Intermediate)</option>
-                <option value="3">고급 (Advanced)</option>
-                <option value="4">전문가 (Expert)</option>
-              </select>
-            </div>
-
-            <button
-              type="submit"
-              className="w-full inline-flex justify-center py-2 px-4 border border-transparent shadow-xs text-sm font-medium rounded-md text-white bg-blue-600 dark:bg-blue-700 hover:bg-blue-700 dark:hover:bg-blue-600 focus:outline-hidden focus:ring-2 focus:ring-offset-2 focus:ring-blue-500 dark:focus:ring-offset-gray-800 transition-colors"
-            >
-              {editing ? "수정 저장" : "스킬 추가하기"}
-            </button>
-            {editing && <Link to={pathname} preventScrollReset className="block text-center text-sm text-gray-600 dark:text-gray-400">취소</Link>}
-          </Form>
-        </div>
-      </div>
-    </div>
-  );
+  const { skills, groups, editing, editingGroup } = useLoaderData<typeof loader>();
+  const actionData = useActionData<typeof action>();
+  const [params] = useSearchParams();
+  const saved = params.get("saved");
+  const result = useMemo(() => actionData || (saved ? { success: true } : undefined), [actionData, saved]);
+  const busy = useNavigation().state !== "idle";
+  const groupValues = actionData?.values?._action?.endsWith("-group") ? actionData.values : undefined;
+  const skillValues = actionData?.values && ["add", "update"].includes(actionData.values._action) ? actionData.values : undefined;
+  const errors = actionData && "errors" in actionData ? actionData.errors || {} : {};
+  const groupError = groupValues ? errors : {};
+  const skillError = skillValues ? errors : {};
+  const groupValue = (key: keyof SkillGroup, fallback = "") => groupValues?.[key] ?? String(editingGroup?.[key] ?? fallback);
+  const skillValue = (key: keyof Skill, fallback = "") => skillValues?.[key] ?? String(editing?.[key] ?? fallback);
+  const categoryOptions = SKILL_CATEGORIES.map(({ value, description }) => [value, description]);
+  if (editing?.category && !categoryOptions.some(([key]) => key === editing.category)) categoryOptions.push([editing.category, `기존 분류: ${editing.category}`]);
+  const deleteForm = (id: number, group = false) => <Form method="post" onSubmit={event => { if (!confirm(group ? "그룹을 삭제하면 소속 기술은 미분류가 됩니다. 삭제하시겠습니까?" : "기술을 삭제하시겠습니까?")) event.preventDefault(); }}><input type="hidden" name="_action" value={group ? "delete-group" : "delete"} /><input type="hidden" name={group ? "groupId" : "skillId"} value={id} /><button type="submit" disabled={busy} className={buttonClass}>삭제</button></Form>;
+  return <div className="space-y-8 p-4 sm:p-6"><h1 className="text-2xl font-bold text-foreground">기술 관리</h1><Feedback result={result} />
+    <Section title="기술 그룹">
+      <p className="text-sm text-secondary-foreground">핵심 실무 역량, 추가 경험 순으로 공개합니다. 그룹이 하나도 없으면 기존 분류 방식으로 모든 기술이 공개됩니다.</p>
+      {groups.map(group => <article key={group.id} className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-border p-3 text-foreground"><div className="min-w-0 wrap-anywhere"><h3 className="font-semibold">{group.label}</h3><p className="text-sm text-secondary-foreground">{group.tier === "core" ? "핵심 실무 역량" : "추가 경험"} · 순서 {group.order_index}</p><p className="text-sm">{group.description}</p></div><div className="flex gap-2"><Link to={`?group=${group.id}`} className={buttonClass}>수정</Link>{deleteForm(group.id, true)}</div></article>)}
+      <Form key={`group-${editingGroup?.id || "new"}-${saved}`} method="post" className="space-y-4 rounded-lg border border-border p-4">
+        <h3 className="font-semibold text-foreground">{editingGroup ? "그룹 수정" : "그룹 추가"}</h3>
+        <input type="hidden" name="_action" value={editingGroup ? "update-group" : "add-group"} /><input type="hidden" name="groupId" value={editingGroup?.id || ""} />
+        <Input name="label" label="그룹 이름 *" required defaultValue={groupValue("label")} error={groupError.label} />
+        <Input name="group_key" label="그룹 키 *" required pattern="[a-z0-9]+([_\-][a-z0-9]+)*" defaultValue={groupValue("group_key")} error={groupError.group_key} hint="영문 소문자·숫자, 중간의 - 또는 _를 사용하세요." />
+        <Select name="tier" label="구분" value={groupValue("tier", "core")} options={[["core", "핵심 실무 역량"], ["additional", "추가 경험"]]} error={groupError.tier} />
+        <Field name="group-description" label="활용 경험 설명"><textarea id="group-description" name="description" rows={3} defaultValue={groupValue("description")} className={inputClass} /></Field>
+        <Input id="group-order" name="order_index" label="그룹 표시 순서" type="number" step="1" required defaultValue={groupValue("order_index", "0")} error={groupError.order_index} />
+        <div className="flex gap-2"><Submit>{editingGroup ? "그룹 수정 저장" : "그룹 추가"}</Submit>{editingGroup && <Link to="/admin/skills" className={buttonClass}>취소</Link>}</div>
+      </Form>
+    </Section>
+    <Section title="기술 목록">
+      {skills.map(skill => <article key={skill.id} className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-border p-3 text-foreground"><div className="min-w-0 wrap-anywhere"><h3 className="font-semibold">{skill.name}</h3><p className="text-sm text-secondary-foreground">{groups.find(group => group.id === skill.group_id)?.label || "미분류(공개 안 함)"} · 순서 {skill.order_index}</p></div><div className="flex gap-2"><Link to={`?edit=${skill.id}`} className={buttonClass}>수정</Link>{deleteForm(skill.id)}</div></article>)}
+      <Form key={`skill-${editing?.id || "new"}-${saved}`} method="post" className="space-y-4 rounded-lg border border-border p-4">
+        <h3 className="font-semibold text-foreground">{editing ? "기술 수정" : "기술 추가"}</h3>
+        <input type="hidden" name="_action" value={editing ? "update" : "add"} /><input type="hidden" name="skillId" value={editing?.id || ""} />
+        <Input name="name" label="기술 이름 *" required defaultValue={skillValue("name")} error={skillError.name} />
+        <Select name="group_id" label="기술 그룹" value={skillValue("group_id")} options={[["", "미분류(공개 안 함)"], ...groups.map(group => [String(group.id), group.label])]} error={skillError.group_id} />
+        <Select name="category" label="기존 분류 (호환용)" value={skillValue("category", "frontend")} options={categoryOptions} error={skillError.category} />
+        <Input name="icon_name" label="아이콘 이름" defaultValue={skillValue("icon_name")} hint="Simple Icons의 아이콘 이름을 입력하세요. 비워두면 기술 이름만 표시합니다." />
+        <Select name="proficiency" label="숙련도 (호환용)" value={skillValue("proficiency", "2")} options={[["1", "초급"], ["2", "중급"], ["3", "고급"], ["4", "전문가"]]} error={skillError.proficiency} hint="숙련도는 공개 페이지에 표시하지 않습니다." />
+        <Input id="skill-order" name="order_index" label="기술 표시 순서" type="number" step="1" required defaultValue={skillValue("order_index", "0")} error={skillError.order_index} />
+        <div className="flex gap-2"><Submit>{editing ? "수정 저장" : "기술 추가"}</Submit>{editing && <Link to="/admin/skills" className={buttonClass}>취소</Link>}</div>
+      </Form>
+    </Section>
+  </div>;
 }

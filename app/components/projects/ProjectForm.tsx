@@ -1,286 +1,75 @@
+import { useState } from "react";
 import { Form, Link } from "react-router";
-import { Project } from "~/types/project";
-import { getCategories } from "~/utils/categories";
+import type { Project } from "~/types/project";
+import { PROJECT_CATEGORIES } from "~/utils/categories";
+import { parseImageUrls, parseStringArray, parseDiagrams } from "~/lib/portfolio/parsers";
+import { DISPLAY_OPTIONS, DEVELOPMENT_OPTIONS, DEPLOYMENT_OPTIONS, structuredInput, type FormResult } from "~/lib/portfolio/admin";
+import { Field, Input, Select, Section, Submit, Feedback, inputClass, buttonClass } from "~/components/admin/FormFields";
+import ProjectArticle from "~/components/project/ProjectArticle";
+import TechnicalDiagram from "~/components/project/TechnicalDiagram";
+import "~/components/project/project.css";
 
-interface ProjectFormProps {
-  project?: Project;
-  actionData: ActionData;
-}
-
-type ActionData = {
-  errors?: {
-    title?: string;
-    description?: string;
-    tech_stack?: string;
-    category?: string;
-  };
-  success?: boolean;
-};
-
-export default function ProjectForm({ project, actionData }: ProjectFormProps) {
-  const categories = getCategories("project");
-
-  // project에서 이미지는 ["url1", "url2", "url3"] 형태로 저장되어 있음
-  console.log(project?.image_url);
-
-  return (
-    <div className="max-w-3xl p-6">
-      <div className="bg-white dark:bg-gray-800 rounded-lg shadow-xs border border-gray-200 dark:border-gray-700 p-6 transition-colors">
-        <Form method="post" className="space-y-6">
-          {/* 제목 */}
-          <div>
-            <label
-              htmlFor="title"
-              className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2"
-            >
-              프로젝트 제목 *
-            </label>
-            <input
-              type="text"
-              id="title"
-              name="title"
-              className="block w-full border border-gray-300 dark:border-gray-600 rounded-md shadow-xs focus:ring-blue-500 focus:border-blue-500 p-4 bg-white dark:bg-gray-700 text-gray-900 dark:text-white transition-colors"
-              placeholder="예: React Todo App"
-              defaultValue={project?.title}
-            />
-            {actionData?.errors?.title && (
-              <p className="mt-1 text-sm text-red-600 dark:text-red-400">
-                {actionData.errors.title}
-              </p>
-            )}
-          </div>
-
-          {/* 간단한 설명 */}
-          <div>
-            <label
-              htmlFor="description"
-              className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2"
-            >
-              간단한 설명 * (메인 페이지에 표시)
-            </label>
-            <textarea
-              id="description"
-              name="description"
-              rows={3}
-              className="block w-full border border-gray-300 dark:border-gray-600 rounded-md shadow-xs focus:ring-blue-500 focus:border-blue-500 p-4 bg-white dark:bg-gray-700 text-gray-900 dark:text-white transition-colors"
-              placeholder="TypeScript와 Tailwind CSS를 사용한 모던한 Todo 애플리케이션..."
-              defaultValue={project?.description}
-            />
-            {actionData?.errors?.description && (
-              <p className="mt-1 text-sm text-red-600 dark:text-red-400">
-                {actionData.errors.description}
-              </p>
-            )}
-          </div>
-
-          {/* 상세 설명 */}
-          <div>
-            <label
-              htmlFor="long_description"
-              className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2"
-            >
-              상세 설명 (선택사항)
-            </label>
-            <textarea
-              id="long_description"
-              name="long_description"
-              rows={5}
-              className="block w-full border border-gray-300 dark:border-gray-600 rounded-md shadow-xs focus:ring-blue-500 focus:border-blue-500 p-4 bg-white dark:bg-gray-700 text-gray-900 dark:text-white transition-colors"
-              placeholder="프로젝트의 배경, 사용한 기술, 도전한 점, 배운 점 등을 자세히 설명..."
-              defaultValue={project?.long_description}
-            />
-          </div>
-
-          {/* 기술 스택 */}
-          <div>
-            <label
-              htmlFor="tech_stack"
-              className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2"
-            >
-              기술 스택 * (쉼표로 구분)
-            </label>
-            <input
-              type="text"
-              id="tech_stack"
-              name="tech_stack"
-              className="block w-full border border-gray-300 dark:border-gray-600 rounded-md shadow-xs focus:ring-blue-500 focus:border-blue-500 p-4 bg-white dark:bg-gray-700 text-gray-900 dark:text-white transition-colors"
-              placeholder="React, TypeScript, Tailwind CSS, Vite"
-              defaultValue={project?.tech_stack}
-            />
-            {actionData?.errors?.tech_stack && (
-              <p className="mt-1 text-sm text-red-600 dark:text-red-400">
-                {actionData.errors.tech_stack}
-              </p>
-            )}
-          </div>
-
-          {/* 카테고리 */}
-          <div>
-            <label
-              htmlFor="category"
-              className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2"
-            >
-              카테고리 *
-            </label>
-            <select
-              id="category"
-              name="category"
-              className="block w-full border border-gray-300 dark:border-gray-600 rounded-md shadow-xs focus:ring-blue-500 focus:border-blue-500 p-4 bg-white dark:bg-gray-700 text-gray-900 dark:text-white transition-colors"
-              defaultValue={project?.category}
-            >
-              <option value="">선택하세요</option>
-              {categories.map((category) => (
-                <option key={category.value} value={category.value}>
-                  {category.label}
-                </option>
-              ))}
-            </select>
-            {actionData?.errors?.category && (
-              <p className="mt-1 text-sm text-red-600 dark:text-red-400">
-                {actionData.errors.category}
-              </p>
-            )}
-          </div>
-
-          {/* 상태 */}
-          <div>
-            <label
-              htmlFor="status"
-              className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2"
-            >
-              진행 상태
-            </label>
-            <select
-              id="status"
-              name="status"
-              className="block w-full border border-gray-300 dark:border-gray-600 rounded-md shadow-xs focus:ring-blue-500 focus:border-blue-500 p-4 bg-white dark:bg-gray-700 text-gray-900 dark:text-white transition-colors"
-              defaultValue={project?.status}
-            >
-              <option value="completed">완료</option>
-              <option value="in_progress">진행중</option>
-              <option value="archived">보관</option>
-            </select>
-          </div>
-
-          {/* URLs */}
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            <div>
-              <label
-                htmlFor="demo_url"
-                className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2"
-              >
-                Live Demo URL
-              </label>
-              <input
-                type="url"
-                id="demo_url"
-                name="demo_url"
-                className="block w-full border border-gray-300 dark:border-gray-600 rounded-md shadow-xs focus:ring-blue-500 focus:border-blue-500 p-4 bg-white dark:bg-gray-700 text-gray-900 dark:text-white transition-colors"
-                placeholder="https://example.com"
-                defaultValue={project?.demo_url}
-              />
-            </div>
-            <div>
-              <label
-                htmlFor="github_url"
-                className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2"
-              >
-                GitHub URL
-              </label>
-              <input
-                type="url"
-                id="github_url"
-                name="github_url"
-                className="block w-full border border-gray-300 dark:border-gray-600 rounded-md shadow-xs focus:ring-blue-500 focus:border-blue-500 p-4 bg-white dark:bg-gray-700 text-gray-900 dark:text-white transition-colors"
-                placeholder="https://github.com/username/project"
-                defaultValue={project?.github_url}
-              />
-            </div>
-          </div>
-
-          {/* 이미지 URL */}
-          <div>
-            <label
-              htmlFor="image_url"
-              className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2"
-            >
-              프로젝트 이미지 URL (각 이미지 URL은 줄바꿈으로 구분)
-            </label>
-
-            <textarea
-              id="image_url"
-              name="image_url"
-              rows={5}
-              className="block w-full border border-gray-300 dark:border-gray-600 rounded-md shadow-xs focus:ring-blue-500 focus:border-blue-500 p-4 bg-white dark:bg-gray-700 text-gray-900 dark:text-white transition-colors resize-none"
-              placeholder="https://raw.githubusercontent.com/username/repo/main/image.jpg"
-              defaultValue={
-                project && project.image_url
-                  ? (() => {
-                      try {
-                        // JSON 배열인 경우
-                        return JSON.parse(project.image_url).join("\n");
-                      } catch {
-                        // 기존 문자열인 경우 그대로 사용
-                        return project.image_url;
-                      }
-                    })()
-                  : ""
-              }
-            />
-          </div>
-
-          {/* 옵션들 */}
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            <div>
-              <label
-                htmlFor="order_index"
-                className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2"
-              >
-                정렬 순서 (낮을수록 먼저)
-              </label>
-              <input
-                type="number"
-                id="order_index"
-                name="order_index"
-                min="0"
-                className="block w-full border border-gray-300 dark:border-gray-600 rounded-md shadow-xs focus:ring-blue-500 focus:border-blue-500 p-4 bg-white dark:bg-gray-700 text-gray-900 dark:text-white transition-colors"
-                defaultValue={project?.order_index || 0}
-              />
-            </div>
-            <div className="flex items-center pt-6">
-              <input
-                id="featured"
-                name="featured"
-                type="checkbox"
-                className="h-4 w-4 text-blue-600 focus:ring-blue-500 border-gray-300 dark:border-gray-600 rounded-sm bg-white dark:bg-gray-700"
-                defaultChecked={project?.featured}
-              />
-              <label
-                htmlFor="featured"
-                className="ml-2 block text-sm text-gray-900 dark:text-gray-300"
-              >
-                메인 페이지에 featured로 표시
-              </label>
-            </div>
-          </div>
-
-          {/* 버튼들 */}
-          <div className="flex justify-end gap-4 pt-6">
-            <Link
-              to="/admin/projects"
-              className="inline-flex items-center px-4 py-2 border border-gray-300 dark:border-gray-600 rounded-md shadow-xs text-sm font-medium text-gray-700 dark:text-gray-300 bg-white dark:bg-gray-700 hover:bg-gray-50 dark:hover:bg-gray-600 transition-colors"
-            >
-              취소
-            </Link>
-            <button
-              type="submit"
-              className="inline-flex items-center px-4 py-2 border border-transparent text-sm font-medium rounded-md text-white bg-blue-600 dark:bg-blue-700 hover:bg-blue-700 dark:hover:bg-blue-600 transition-colors"
-            >
-              {project ? "프로젝트 수정" : "프로젝트 생성"}
-            </button>
-          </div>
-        </Form>
+export default function ProjectForm({ project, actionData }: { project?: Project; actionData?: FormResult }) {
+  const value = (key: keyof Project, fallback = "") => actionData?.values?.[key] ?? String(project?.[key] ?? fallback);
+  const [body, setBody] = useState(value("long_description"));
+  const [format, setFormat] = useState(value("description_format", "plain"));
+  const [diagrams, setDiagrams] = useState(value("diagrams", "[]"));
+  const [preview, setPreview] = useState(false);
+  const errors = actionData?.errors || {};
+  let diagramError = "";
+  try { structuredInput("diagrams", diagrams); } catch (error) { diagramError = (error as Error).message; }
+  const input = (key: keyof Project, label: string, props = {}) => <Input name={key} label={label} defaultValue={value(key)} error={errors[key]} {...props} />;
+  const text = (key: keyof Project, label: string, rows = 3, initial?: string, hint?: string) => <Field name={key} label={label} error={errors[key]} hint={hint}><textarea id={key} name={key} rows={rows} className={inputClass} defaultValue={actionData?.values?.[key] ?? initial ?? value(key)} required={key === "description" || key === "tech_stack"} aria-invalid={!!errors[key]} aria-describedby={errors[key] ? `${key}-error` : hint ? `${key}-hint` : undefined} /></Field>;
+  const categoryOptions = PROJECT_CATEGORIES.map(({ value, label }) => [value, label]);
+  if (project?.category && !categoryOptions.some(([key]) => key === project.category)) categoryOptions.push([project.category, `기존 분류: ${project.category}`]);
+  return <Form method="post" className="min-w-0 space-y-8">
+    <Feedback result={actionData} />
+    <Section title="기본 정보">
+      {input("title", "프로젝트 제목 *", { required: true })}
+      {input("subtitle", "부제")}
+      <Select name="category" label="분류" value={value("category", "personal")} options={categoryOptions} error={errors.category} />
+      {input("order_index", "정렬 순서 (낮을수록 먼저)", { type: "number", step: 1, required: true, defaultValue: value("order_index", "0") })}
+      <label className="flex items-center gap-2 text-foreground"><input name="featured" type="checkbox" defaultChecked={actionData?.values ? actionData.values.featured === "on" : !!project?.featured} />대표 프로젝트 (기존 Featured)</label>
+    </Section>
+    <Section title="공개 설정">
+      <Select name="display_group" label="공개 그룹" value={value("display_group", "hidden")} options={DISPLAY_OPTIONS} error={errors.display_group} />
+      <p className="text-sm text-secondary-foreground">숨김은 공개 목록에서 제외되며 상세 주소도 404를 반환합니다. 대표 여부와 공개 여부는 별도 설정입니다. 회사 비공개 화면·자료·내부 주소·소스 코드를 게시하지 마세요.</p>
+    </Section>
+    <Section title="상태">
+      <Select name="development_status" label="개발 상태" value={value("development_status", "unknown")} options={DEVELOPMENT_OPTIONS} error={errors.development_status} />
+      <Select name="deployment_status" label="배포·운영 상태" value={value("deployment_status", "unknown")} options={DEPLOYMENT_OPTIONS} error={errors.deployment_status} />
+      {input("status_label", "상태 문구 직접 지정", { hint: "비워두면 개발·배포 상태에 맞는 문구를 표시합니다." })}
+      <Select name="status" label="기존 진행 상태 (호환용)" value={value("status", "completed")} options={[["completed", "완료"], ["in_progress", "진행 중"], ["archived", "보관"]]} error={errors.status} />
+    </Section>
+    <Section title="기간">
+      <div className="grid gap-4 sm:grid-cols-2">{input("started_at", "시작일", { pattern: "[0-9]{4}-[0-9]{2}(-[0-9]{2})?", hint: "YYYY-MM 또는 YYYY-MM-DD" })}{input("ended_at", "종료일", { pattern: "[0-9]{4}-[0-9]{2}(-[0-9]{2})?", hint: "확인된 날짜만 입력하세요." })}</div>
+      {input("period_label", "기간 문구 직접 지정", { hint: "시작·종료일 대신 표시할 문구입니다. 비워두면 입력한 날짜를 표시합니다." })}
+    </Section>
+    <Section title="역할">{text("role", "담당 역할")}</Section>
+    <Section title="카드 소개">{text("description", "카드 소개 *")}</Section>
+    <Section title="상세 본문">
+      <Select name="description_format" label="본문 형식" value={format} onChange={setFormat} options={[["plain", "일반 텍스트"], ["markdown", "Markdown"]]} error={errors.description_format} />
+      <div role="tablist" tabIndex={-1} aria-label="상세 본문 보기" className="flex gap-2" onKeyDown={event => { if (["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)) { event.preventDefault(); const next = event.key === "Home" ? false : event.key === "End" ? true : !preview; setPreview(next); document.getElementById(next ? "preview-tab" : "edit-tab")?.focus(); } }}>
+        <button type="button" role="tab" id="edit-tab" aria-controls="edit-panel" aria-selected={!preview} tabIndex={preview ? -1 : 0} className={buttonClass} onClick={() => setPreview(false)}>편집</button>
+        <button type="button" role="tab" id="preview-tab" aria-controls="preview-panel" aria-selected={preview} tabIndex={preview ? 0 : -1} className={buttonClass} onClick={() => setPreview(true)}>미리보기</button>
       </div>
-    </div>
-  );
+      <div role="tabpanel" id="edit-panel" aria-labelledby="edit-tab" hidden={preview}><Field name="long_description" label="상세 내용"><textarea id="long_description" name="long_description" rows={18} value={body} onChange={event => setBody(event.target.value)} className={inputClass} /></Field></div>
+      <div role="tabpanel" id="preview-panel" aria-labelledby="preview-tab" hidden={!preview} className="min-w-0 rounded-lg border border-border p-4"><ProjectArticle body={body} format={format} diagrams={[]} /></div>
+    </Section>
+    <Section title="기술 스택">{text("tech_stack", "기술 스택 *", 3, parseStringArray(project?.tech_stack).join(", "), "쉼표 또는 줄바꿈으로 구분하세요.")}</Section>
+    <Section title="개발 도구">{text("dev_tools", "개발 도구", 3, parseStringArray(project?.dev_tools).join(", "), "실행 기술과 구분해서 입력하세요. 쉼표 또는 줄바꿈으로 구분합니다.")}</Section>
+    <Section title="링크">
+      {input("github_url", "GitHub URL", { type: "url", pattern: "[hH][tT][tT][pP][sS]?://.+" })}
+      {input("demo_url", "공개 서비스 URL", { type: "url", pattern: "[hH][tT][tT][pP][sS]?://.+", hint: "http(s)만 허용합니다. 미배포·배포 중단·PoC 상태에서는 서비스 링크가 공개되지 않습니다." })}
+      {input("demo_label", "서비스 링크 문구")}
+    </Section>
+    <Section title="이미지">{text("image_url", "이미지 주소", 6, parseImageUrls(project?.image_url).join("\n"), "한 줄에 하나씩 입력하세요. 줄을 추가·삭제하거나 이동해 이미지와 순서를 변경합니다.")}</Section>
+    <Section title="개념도">
+      <Field name="diagrams" label="개념도 JSON" error={errors.diagrams || diagramError} hint={'배열 []은 표시 안 함. flow: steps, compare: columns (2개 이상), layers: layers. 각 단계는 label과 선택 detail, 모든 개념도는 title·caption이 필수입니다. section은 본문의 제목입니다.'}>
+        <textarea id="diagrams" name="diagrams" rows={12} value={diagrams} onChange={event => setDiagrams(event.target.value)} className={`${inputClass} font-mono text-sm`} aria-invalid={!!(errors.diagrams || diagramError)} aria-describedby="diagrams-hint diagrams-error" />
+      </Field>
+      {!diagramError && parseDiagrams(diagrams).map((diagram, index) => <TechnicalDiagram key={index} diagram={diagram} />)}
+    </Section>
+    <div className="flex flex-wrap gap-3"><Submit>{project ? "수정 저장" : "프로젝트 생성"}</Submit><Link to="/admin/projects" className={buttonClass}>취소</Link>{project && project.display_group !== "hidden" && <Link to={`/projects/${project.id}`} className={buttonClass} target="_blank" rel="noreferrer">저장된 공개 페이지 보기</Link>}</div>
+  </Form>;
 }

@@ -1,7 +1,7 @@
 import { db } from "~/lib/db.server";
-import type { ActionFunctionArgs, MetaFunction } from "react-router";
+import type { ActionFunctionArgs, LoaderFunctionArgs, MetaFunction } from "react-router";
 import { redirect , Link, useLoaderData } from "react-router";
-import { logoutAdmin } from "~/utils/auth";
+import { logoutAdmin, requireAdmin } from "~/utils/auth";
 
 export const meta: MetaFunction = () => {
   return [
@@ -14,8 +14,8 @@ export const meta: MetaFunction = () => {
   ];
 };
 
-export const loader = async () => {
-  // 인증은 admin.tsx에서 자동 처리됨
+export const loader = async ({ request }: LoaderFunctionArgs) => {
+  await requireAdmin(request);
   const projectsCount = db.prepare("SELECT COUNT(*) as count FROM projects").get() as { count: number };
   const skillsCount = db.prepare("SELECT COUNT(*) as count FROM skills").get() as { count: number };
   const featuredCount = db.prepare("SELECT COUNT(*) as count FROM projects WHERE featured = 1").get() as { count: number };
@@ -33,6 +33,7 @@ export const loader = async () => {
 };
 
 export const action = async ({ request }: ActionFunctionArgs) => {
+  await requireAdmin(request);
   const formData = await request.formData();
   const action = formData.get("_action");
 

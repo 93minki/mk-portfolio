@@ -1,82 +1,50 @@
+import { Link } from "react-router";
 import ExperienceDescription from "~/components/experience/ExperienceDescription";
-import { Experience } from "~/types/experience";
+import type { MainExperience } from "~/lib/portfolio/main";
 
-interface ExperienceCardProps {
-  experience: Experience;
-}
-
-export default function ExperienceCard({ experience }: ExperienceCardProps) {
-  // 날짜 포맷팅 함수
-  const formatDate = (dateString: string): string => {
-    const [year, month] = dateString.split("-");
-    return `${year}.${month}`;
-  };
-
-  // is_current 값을 안전하게 boolean으로 변환
-  const isCurrentlyWorking = Boolean(experience.is_current);
-
-  // 기간 계산 함수
-  const getPeriod = (): string => {
-    const startDate = formatDate(experience.start_date);
-    if (isCurrentlyWorking || !experience.end_date) {
-      return `${startDate} - 현재`;
-    }
-    const endDate = formatDate(experience.end_date);
-    return `${startDate} - ${endDate}`;
-  };
-
+export default function ExperienceCard({ experience }: { experience: MainExperience }) {
   return (
-    <div className="bg-white dark:bg-gray-800 rounded-lg p-6 shadow-xs hover:shadow-md transition-all duration-200 border border-gray-100 dark:border-gray-700">
-      <div className="flex flex-col md:flex-row md:items-start md:justify-between mb-4">
-        <div className="mb-2 md:mb-0">
-          <h3 className="text-lg font-semibold text-gray-900 dark:text-white mb-1">
-            {experience.position}
-          </h3>
-          <p className="text-blue-600 dark:text-blue-400 font-medium">
-            {experience.company_name}
-          </p>
+    <article className="rounded-2xl border border-border bg-surface p-5 md:p-8">
+      <div className="flex flex-col justify-between gap-3 md:flex-row md:gap-6">
+        <div className="min-w-0">
+          <h3 className="text-[22px] leading-snug font-bold md:text-2xl">{experience.company}</h3>
+          <p className="mt-1 font-medium text-muted-foreground">{experience.position}</p>
         </div>
-        <div className="text-sm text-gray-500 dark:text-gray-400 md:text-right">
-          <p className="font-medium">{getPeriod()}</p>
-          {experience.location && (
-            <p className="flex items-center mt-1 md:justify-end">
-              <svg
-                className="w-4 h-4 mr-1"
-                fill="none"
-                stroke="currentColor"
-                viewBox="0 0 24 24"
-              >
-                <path
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  strokeWidth={2}
-                  d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z"
-                />
-                <path
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  strokeWidth={2}
-                  d="M15 11a3 3 0 11-6 0 3 3 0 016 0z"
-                />
-              </svg>
-              {experience.location}
-            </p>
-          )}
+        <div className="shrink-0 text-sm leading-relaxed text-secondary-foreground md:text-right">
+          {experience.period && <p>{experience.period}</p>}
+          {experience.isCurrent && <span className="mt-2 inline-block rounded-md bg-status-positive px-2 py-1 text-xs font-medium text-status-positive-foreground">재직 중</span>}
+          {experience.location && <p className="mt-2">{experience.location}</p>}
         </div>
       </div>
-
-      {experience.description && (
-        <ExperienceDescription text={experience.description} className="text-gray-600 dark:text-gray-300" />
+      {experience.summary && <p className="mt-5 whitespace-pre-wrap text-base leading-relaxed text-muted-foreground">{experience.summary}</p>}
+      {experience.achievements.length > 0 && (
+        <dl className="mt-6 grid gap-4 md:grid-cols-2">
+          {experience.achievements.map((achievement, index) => (
+            <div key={index} className="rounded-xl bg-surface-subtle p-5 md:p-6">
+              <dt className="text-sm font-medium text-muted-foreground">{achievement.label}</dt>
+              <dd className="mt-2">
+                <span className="block text-2xl leading-snug font-bold text-accent lg:text-[28px]">{achievement.value}</span>
+                <span className="mt-2 block text-[13px] leading-relaxed text-secondary-foreground">{achievement.evidence}</span>
+              </dd>
+            </div>
+          ))}
+        </dl>
       )}
-
-      {/* 현재 근무중 배지 - 오직 true일 때만 표시 */}
-      {isCurrentlyWorking && (
-        <div className="mt-4">
-          <span className="inline-flex items-center px-2 py-1 rounded-full text-xs font-medium bg-green-100 dark:bg-green-900 text-green-800 dark:text-green-300">
-            현재 근무중
-          </span>
+      {experience.workGroups.length > 0 ? (
+        <div className="mt-8 space-y-6">
+          {experience.workGroups.map((group, index) => (
+            <div key={index}>
+              <h4 className="text-base leading-relaxed font-semibold md:text-lg">
+                {group.projectId !== undefined ? <Link to={`/projects/${group.projectId}`} className="rounded-sm text-accent underline-offset-4 hover:underline">{group.title} <span aria-hidden="true">↗</span><span className="sr-only"> 프로젝트 자세히 보기</span></Link> : group.title}
+              </h4>
+              <ul className="mt-2 list-disc space-y-1 pl-5 text-[15px] leading-7 text-muted-foreground marker:text-secondary-foreground md:text-base">
+                {group.items.map((item, itemIndex) => <li key={itemIndex}>{item}</li>)}
+              </ul>
+            </div>
+          ))}
         </div>
-      )}
-    </div>
+      ) : experience.description && <ExperienceDescription text={experience.description} className="mt-6 text-muted-foreground" />}
+      {experience.techTags.length > 0 && <ul aria-label="사용 기술" className="mt-8 flex flex-wrap gap-2 border-t border-border pt-5">{experience.techTags.map(tech => <li key={tech} className="tech-tag">{tech}</li>)}</ul>}
+    </article>
   );
 }
