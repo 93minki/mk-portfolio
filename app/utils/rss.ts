@@ -1,15 +1,22 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
+import { cleanRssDescription } from "~/lib/portfolio/rss-description";
 import { parseString } from "xml2js";
 import { VelogArticle } from "~/types/velog_article";
+
+const cache = new Map<string, { posts: VelogArticle[]; fetchedAt: number }>();
+const CACHE_TTL = 10 * 60 * 1000;
 
 export async function fetchVelogPosts(
   username: string,
   limit: number = 3
 ): Promise<VelogArticle[]> {
-  try {
-    const rssUrl = `https://api.velog.io/rss/@${username}`;
+  const cached = cache.get(username);
+  if (cached && Date.now() - cached.fetchedAt < CACHE_TTL) return cached.posts.slice(0, limit);
 
-    const response = await fetch(rssUrl);
+  try {
+    const rssUrl = `https://v2.velog.io/rss/@${username}`;
+
+    const response = await fetch(rssUrl, { signal: AbortSignal.timeout(2500) });
 
     if (!response.ok) {
       throw new Error(`RSS fetch failed: ${response.status}`);
@@ -17,7 +24,7 @@ export async function fetchVelogPosts(
 
     const xmlData = await response.text();
 
-    return new Promise((resolve, reject) => {
+    const posts = await new Promise<VelogArticle[]>((resolve, reject) => {
       parseString(xmlData, (err, result) => {
         if (err) {
           console.error("XML parsing error:", err);
@@ -52,7 +59,6 @@ export async function fetchVelogPosts(
           }
 
           const posts: VelogArticle[] = items
-            .slice(0, limit)
             .map((item: any) => {
               // 다양한 RSS 형태에 맞춰 데이터 추출
               const title = item.title
@@ -85,7 +91,7 @@ export async function fetchVelogPosts(
                 ? Array.isArray(item.published)
                   ? item.published[0]
                   : item.published
-                : new Date().toISOString();
+                : "";
 
               const categories = item.category || [];
               const author = item["dc:creator"]
@@ -96,10 +102,7 @@ export async function fetchVelogPosts(
 
               return {
                 title: typeof title === "string" ? title : String(title),
-                description:
-                  typeof description === "string"
-                    ? description.replace(/<[^>]*>/g, "")
-                    : String(description).replace(/<[^>]*>/g, ""),
+                description: cleanRssDescription(typeof description === "string" ? description : String(description)),
                 link: typeof link === "string" ? link : String(link),
                 pubDate:
                   typeof pubDate === "string" ? pubDate : String(pubDate),
@@ -115,8 +118,10 @@ export async function fetchVelogPosts(
         }
       });
     });
+    cache.set(username, { posts, fetchedAt: Date.now() });
+    return posts.slice(0, limit);
   } catch (error) {
     console.error("Error fetching Velog posts:", error);
-    return [];
+    return cached?.posts.slice(0, limit) ?? [];
   }
 }

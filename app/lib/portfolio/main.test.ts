@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { formatExperiencePeriod, getVelogUsername, prepareExperience, prepareSkillSections } from "./main.ts";
+import { formatExperiencePeriod, getCurrentRoleLine, getVelogUsername, prepareExperience, prepareSkillSections } from "./main.ts";
 import type { MainProject } from "./main.ts";
 import type { Experience } from "../../types/experience.ts";
 import type { Skill, SkillGroup } from "../../types/skill.ts";
@@ -38,6 +38,7 @@ test("experience links resolve content keys only for visible projects, preservin
   ]) };
   const result = prepareExperience(data, [project, { ...project, id: 43, content_key: "hidden", display_group: "hidden" }]);
   assert.deepEqual(result.workGroups.map(item => item.projectId), [42, undefined, undefined]);
+  assert.deepEqual(result.workGroups.map(item => item.projectTitle), ["예시", undefined, undefined]);
   assert.equal(result.workGroups.length, 3);
   assert.equal(result.description, null);
   assert.equal(prepareExperience({ ...experience, work_groups: "broken" }, []).description, experience.description);
@@ -81,4 +82,13 @@ test("experience work groups expose blog and GitHub links even without a project
   const [group] = prepareExperience(data, []).workGroups;
   assert.equal(group.projectId, undefined);
   assert.deepEqual(group.links, [{ label: "블로그", href: "https://velog.io/@me/post" }, { label: "GitHub", href: "https://github.com/me/repo" }]);
+});
+
+
+test("current role line uses the first current experience and nonempty fields", () => {
+  const previous = prepareExperience(experience, []);
+  const current = prepareExperience({ ...experience, is_current: true }, []);
+  assert.equal(getCurrentRoleLine([previous, current, { ...current, company: "다른 회사" }]), "예시 회사 · 개발자 · 2020.01 — 현재");
+  assert.equal(getCurrentRoleLine([previous]), null);
+  assert.equal(getCurrentRoleLine([{ ...current, company: " ", period: null }]), "개발자");
 });

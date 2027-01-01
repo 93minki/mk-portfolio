@@ -89,3 +89,16 @@ test("experience work group links must be http(s) URLs", () => {
   assert.deepEqual(validateExperience({ ...base, work_groups: '[{"title":"업무","items":["정리"],"blog_url":"https://velog.io/@me/a","github_url":"https://github.com/me/r"}]' }, []), {});
   assert.match(validateExperience({ ...base, work_groups: '[{"title":"업무","items":["정리"],"blog_url":"velog.io/a"}]' }, []).work_groups, /http\(s\)/);
 });
+
+
+test("image descriptions are stored alongside valid URLs and achievement links are validated", () => {
+  const values = { ...project(), image_url: "/one.png\nhttps://example.com/two.png | 두 번째 | 설명\n/three.png | " };
+  assert.deepEqual(validateProject(values), {});
+  assert.deepEqual(JSON.parse(String(projectBindings(values).image_url)), ["/one.png", { src: "https://example.com/two.png", alt: "두 번째 | 설명" }, "/three.png"]);
+  assert.ok(validateProject({ ...values, image_url: "javascript:alert(1) | 설명" }).image_url);
+  assert.ok(validateProject({ ...values, image_url: "| 설명" }).image_url);
+  const experience = { company_name: "회사", position: "직무", start_date: "2023-02", order_index: "1", achievements: '[{"label":"성과","value":"10","evidence":"보고","project_key":"existing"}]' };
+  assert.deepEqual(validateExperience(experience, ["existing"]), {});
+  assert.ok(validateExperience(experience, []).achievements);
+  assert.deepEqual(JSON.parse(structuredInput("achievements", experience.achievements)), JSON.parse(experience.achievements));
+});

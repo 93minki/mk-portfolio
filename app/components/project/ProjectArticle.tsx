@@ -1,16 +1,18 @@
+import MetricTiles from "~/components/ui/MetricTiles";
 import Markdown, { type Components } from "react-markdown";
 import remarkGfm from "remark-gfm";
-import type { Diagram } from "~/lib/portfolio/parsers";
+import type { Achievement, Diagram } from "~/lib/portfolio/parsers";
 import { diagramSectionIndex, extractTocHeadings, safeMarkdownUrl, splitMarkdownSections, type MarkdownNode, type TocHeading } from "~/lib/portfolio/markdown";
 import ProjectImage from "./ProjectImage";
 import TableOfContents from "./TableOfContents";
 import TechnicalDiagram from "./TechnicalDiagram";
 
 /** One parser pass retains cross-section reference links and GFM footnotes. */
-function remarkProjectArticle({ diagrams }: { diagrams: Diagram[] }) {
+function remarkProjectArticle({ diagrams, extraHeadings }: { diagrams: Diagram[]; extraHeadings: TocHeading[] }) {
   return (tree: MarkdownNode) => {
     const headings = extractTocHeadings(tree);
     const sections = splitMarkdownSections(tree);
+    const resultIndex = sections.findIndex(section => section.children[0]?.type === "heading" && section.children[0].depth === 2 && section.heading?.text.includes("결과"));
     let index = 0;
     function assignHeadings(node: MarkdownNode) {
       if (node.type === "heading") {
@@ -27,15 +29,16 @@ function remarkProjectArticle({ diagrams }: { diagrams: Diagram[] }) {
       type: "projectSection",
       data: { hName: "section", hProperties: { className: "project-section", ...(section.heading ? { "aria-labelledby": section.heading.id } : {}) } },
       children: [
-        ...section.children,
+        ...section.children.flatMap((child, childIndex) => sectionIndex === resultIndex && childIndex === 0 ? [child, { type: "projectMetrics", data: { hName: "div", hProperties: { "data-metrics": "true" } }, children: [] }] : [child]),
         ...diagrams.flatMap((diagram, diagramIndex): MarkdownNode[] => diagramSectionIndex(sections, diagram.section) === sectionIndex ? [{
           type: "projectDiagram", data: { hName: "figure", hProperties: { "data-diagram": diagramIndex } }, children: [],
         }] : []),
       ],
     }));
+    if (resultIndex === -1) sectionNodes.push({ type: "projectMetrics", data: { hName: "div", hProperties: { "data-metrics": "true" } }, children: [] });
     tree.children = [
-      ...(headings.length >= 3 ? [{ type: "projectToc", data: { hName: "nav", hProperties: { "data-headings": JSON.stringify(headings) } }, children: [] }] : []),
-      { type: "projectBody", data: { hName: "div", hProperties: { className: "project-prose min-w-0 w-full max-w-[800px] lg:col-start-1 lg:row-start-1" } }, children: sectionNodes },
+      ...(headings.length >= 4 ? [{ type: "projectToc", data: { hName: "nav", hProperties: { "data-headings": JSON.stringify([...headings, ...extraHeadings]) } }, children: [] }] : []),
+      { type: "projectBody", data: { hName: "div", hProperties: { className: "project-prose project-article-body min-w-0 w-full max-w-[800px]" } }, children: sectionNodes },
     ];
   };
 }
@@ -56,19 +59,19 @@ const components: Components = {
   nav: ({ node }) => <TableOfContents headings={JSON.parse(String(node?.properties["data-headings"])) as TocHeading[]} />,
 };
 
-export default function ProjectArticle({ body, format, diagrams }: { body: string; format: string; diagrams: Diagram[] }) {
-  if (format !== "markdown") return <div className="max-w-[800px] text-base leading-7 text-muted-foreground">
-    {body && <p className="whitespace-pre-line wrap-anywhere">{body}</p>}
+export default function ProjectArticle({ body, format, diagrams, extraHeadings = [], achievements = [] }: { body: string; format: string; diagrams: Diagram[]; extraHeadings?: TocHeading[]; achievements?: Achievement[] }) {
+  if (format !== "markdown") return <div className="project-article-body max-w-[800px] text-base leading-7 text-muted-foreground">
+    {body && <div className="space-y-4">{body.split(/\n\s*\n/).map((paragraph, index) => <p key={index} className="whitespace-pre-line wrap-anywhere">{paragraph.trim()}</p>)}</div>}
     {diagrams.map((diagram, index) => <TechnicalDiagram key={index} diagram={diagram} />)}
+    <MetricTiles achievements={achievements} />
   </div>;
 
-  return <div className="grid min-w-0 gap-x-8 lg:grid-cols-[minmax(0,800px)_200px] xl:gap-x-10 xl:grid-cols-[minmax(0,800px)_224px]">
-    <Markdown remarkPlugins={[remarkGfm, [remarkProjectArticle, { diagrams }]]} skipHtml components={{
+  return <Markdown remarkPlugins={[remarkGfm, [remarkProjectArticle, { diagrams, extraHeadings }]]} skipHtml components={{
       ...components,
+      div: ({ node, children, ...props }) => node?.properties["data-metrics"] ? (achievements.length ? <div className="mb-6"><MetricTiles achievements={achievements} /></div> : null) : <div {...props}>{children}</div>,
       figure: ({ node }) => {
         const diagram = diagrams[Number(node?.properties["data-diagram"])];
         return diagram ? <TechnicalDiagram diagram={diagram} /> : null;
       },
-    }}>{body}</Markdown>
-  </div>;
+    }}>{body}</Markdown>;
 }

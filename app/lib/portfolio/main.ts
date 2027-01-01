@@ -9,7 +9,7 @@ export type MainProject = Pick<Project,
   "id" | "content_key" | "title" | "subtitle" | "description" | "image_url" |
   "tech_stack" | "category" | "status" | "status_label" | "development_status" |
   "deployment_status" | "display_group" | "started_at" | "ended_at" | "period_label" |
-  "github_url" | "demo_url" | "demo_label"
+  "github_url" | "demo_url" | "demo_label" | "role"
 >;
 
 export function formatExperiencePeriod(experience: Pick<Experience, "start_date" | "end_date" | "is_current">): string | null {
@@ -21,11 +21,12 @@ export function formatExperiencePeriod(experience: Pick<Experience, "start_date"
 export function prepareExperience(experience: Experience, projects: MainProject[]) {
   const visibleProjects = new Map(projects
     .filter(project => project.display_group && project.display_group !== "hidden" && project.content_key)
-    .map(project => [project.content_key, project.id]));
+    .map(project => [project.content_key, { id: project.id, title: project.title }]));
   const workGroups = parseWorkGroups(experience.work_groups).map(group => ({
     title: group.title,
     items: group.items,
-    projectId: group.project_key ? visibleProjects.get(group.project_key) : undefined,
+    projectId: group.project_key ? visibleProjects.get(group.project_key)?.id : undefined,
+    projectTitle: group.project_key ? visibleProjects.get(group.project_key)?.title : undefined,
     links: [["블로그", group.blog_url], ["GitHub", group.github_url]].flatMap(([label, url]) => {
       const href = safeHttpUrl(url);
       return href ? [{ label: label as string, href }] : [];
@@ -47,6 +48,14 @@ export function prepareExperience(experience: Experience, projects: MainProject[
 }
 
 export type MainExperience = ReturnType<typeof prepareExperience>;
+
+export function getCurrentRoleLine(experiences: MainExperience[]): string | null {
+  const current = experiences.find(experience => experience.isCurrent);
+  if (!current) return null;
+  return [current.company, current.position, current.period]
+    .filter((value): value is string => typeof value === "string" && value.trim().length > 0)
+    .map(value => value.trim()).join(" · ");
+}
 export type SkillChip = Pick<Skill, "id" | "name" | "icon_name">;
 export interface MainSkillGroup {
   key: string;
