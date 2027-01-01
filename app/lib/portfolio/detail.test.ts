@@ -24,9 +24,9 @@ test("public detail projection removes rejected links and internal fields before
 });
 
 test("public detail uses shared link labels and parsers with graceful empty values", () => {
-  const result = prepareProjectDetail({ ...row, deployment_status: "deployed", demo_label: "공식 홈페이지", description_format: "markdown", diagrams: "broken", image_url: '["/image.png", "javascript:alert(1)", "mailto:a@b.com"]' });
+  const result = prepareProjectDetail({ ...row, deployment_status: "deployed", demo_label: "공식 홈페이지", description_format: "markdown", diagrams: "broken", image_url: '["/image.png", {"src":"/two.png","alt":"설명"}, {"src":"javascript:alert(1)","alt":"unsafe"}, "mailto:a@b.com"]' });
   assert.equal(result.links[1].label, "공식 홈페이지");
   assert.equal(result.format, "markdown");
   assert.deepEqual(result.diagrams, []);
-  assert.deepEqual(result.images, ["/image.png"]);
+  assert.deepEqual(result.images, [{ src: "/image.png" }, { src: "/two.png", alt: "설명" }]);
 });

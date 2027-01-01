@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { useLocation } from "react-router";
 import ThemeToggle from "~/components/ui/ThemeToggle";
 
 const navigation = [
@@ -8,7 +9,23 @@ const navigation = [
 
 export default function SiteHeader({ ownerName }: { ownerName?: string }) {
   const [open, setOpen] = useState(false);
+  const [active, setActive] = useState<string | null>(null);
+  const { pathname } = useLocation();
+  const header = useRef<HTMLElement>(null);
   const menuButton = useRef<HTMLButtonElement>(null);
+
+  useEffect(() => {
+    if (pathname !== "/") return;
+    const sections = navigation.map(([id]) => document.getElementById(id)).filter((element): element is HTMLElement => element !== null);
+    const observer = new IntersectionObserver(entries => {
+      for (const entry of entries) {
+        if (entry.isIntersecting) setActive(entry.target.id);
+        else setActive(current => current === entry.target.id ? null : current);
+      }
+    }, { rootMargin: "-40% 0px -55% 0px" });
+    sections.forEach(section => observer.observe(section));
+    return () => observer.disconnect();
+  }, [pathname]);
 
   useEffect(() => {
     if (!open) return;
@@ -18,19 +35,31 @@ export default function SiteHeader({ ownerName }: { ownerName?: string }) {
         menuButton.current?.focus();
       }
     };
+    const closeOnOutside = (event: PointerEvent) => {
+      if (!header.current?.contains(event.target as Node)) setOpen(false);
+    };
+    const media = matchMedia("(min-width: 768px)");
+    const closeOnDesktop = () => { if (media.matches) setOpen(false); };
     document.addEventListener("keydown", closeOnEscape);
-    return () => document.removeEventListener("keydown", closeOnEscape);
+    document.addEventListener("pointerdown", closeOnOutside);
+    media.addEventListener("change", closeOnDesktop);
+    closeOnDesktop();
+    return () => {
+      document.removeEventListener("keydown", closeOnEscape);
+      document.removeEventListener("pointerdown", closeOnOutside);
+      media.removeEventListener("change", closeOnDesktop);
+    };
   }, [open]);
 
   return (
-    <header className="sticky top-0 z-50 border-b border-border bg-background">
+    <header ref={header} className="sticky top-0 z-50 border-b border-border bg-background">
       <a href="#main" className="sr-only focus:not-sr-only focus:absolute focus:left-4 focus:top-3 focus:z-10 focus:rounded-lg focus:bg-primary focus:p-3 focus:text-primary-foreground">본문으로 건너뛰기</a>
       <div className="page-container flex min-h-18 items-center justify-between gap-4 py-2">
         <a href="/#top" className="inline-flex min-h-11 min-w-0 items-center rounded-sm text-lg font-bold wrap-anywhere">{ownerName || "포트폴리오"}</a>
         <div className="flex shrink-0 items-center gap-3 md:gap-6">
           <nav aria-label="주요 메뉴" className="hidden md:block">
             <ul className="flex gap-1 lg:gap-3">
-              {navigation.map(([id, label]) => <li key={id}><a href={`/#${id}`} className="inline-flex min-h-11 items-center rounded-lg px-3 text-sm font-medium text-muted-foreground transition-colors hover:bg-surface-hover hover:text-foreground">{label}</a></li>)}
+              {navigation.map(([id, label]) => <li key={id}><a href={`/#${id}`} aria-current={pathname.startsWith("/projects/") && id === "projects" ? "page" : pathname === "/" && active === id ? "location" : undefined} className={`inline-flex min-h-11 items-center rounded-lg px-3 text-sm font-medium transition-colors hover:bg-surface-hover hover:text-foreground ${(pathname === "/" && active === id) || (pathname.startsWith("/projects/") && id === "projects") ? "text-foreground underline underline-offset-4" : "text-muted-foreground"}`}>{label}</a></li>)}
             </ul>
           </nav>
           <ThemeToggle />
@@ -41,7 +70,7 @@ export default function SiteHeader({ ownerName }: { ownerName?: string }) {
       </div>
       <nav id="mobile-navigation" aria-label="모바일 주요 메뉴" hidden={!open} className="border-t border-border md:hidden">
         <ul className="page-container grid grid-cols-2 gap-1 py-3">
-          {navigation.map(([id, label]) => <li key={id}><a href={`/#${id}`} onClick={() => { setOpen(false); menuButton.current?.focus(); }} className="flex min-h-11 items-center rounded-lg px-3 text-sm font-medium text-muted-foreground hover:bg-surface-hover">{label}</a></li>)}
+          {navigation.map(([id, label]) => <li key={id}><a href={`/#${id}`} onClick={() => { setOpen(false); if (pathname !== "/") { try { sessionStorage.setItem("mobile-navigation-focus", id); } catch { /* 저장할 수 없으면 기본 앵커 이동을 따른다. */ } } requestAnimationFrame(() => { const heading = document.querySelector<HTMLElement>(`#${id} h1, #${id} h2`); if (heading) { heading.tabIndex = -1; heading.focus(); } }); }} aria-current={pathname.startsWith("/projects/") && id === "projects" ? "page" : pathname === "/" && active === id ? "location" : undefined} className={`flex min-h-11 items-center rounded-lg px-3 text-sm font-medium hover:bg-surface-hover ${(pathname === "/" && active === id) || (pathname.startsWith("/projects/") && id === "projects") ? "text-foreground underline underline-offset-4" : "text-muted-foreground"}`}>{label}</a></li>)}
         </ul>
       </nav>
     </header>

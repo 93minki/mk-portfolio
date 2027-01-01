@@ -2,7 +2,7 @@ import { useState } from "react";
 import { Form, Link } from "react-router";
 import type { Project } from "~/types/project";
 import { PROJECT_CATEGORIES } from "~/utils/categories";
-import { parseImageUrls, parseStringArray, parseDiagrams } from "~/lib/portfolio/parsers";
+import { parseImages, parseStringArray, parseDiagrams } from "~/lib/portfolio/parsers";
 import { DISPLAY_OPTIONS, DEVELOPMENT_OPTIONS, DEPLOYMENT_OPTIONS, structuredInput, type FormResult } from "~/lib/portfolio/admin";
 import { Field, Input, Select, Section, Submit, Feedback, inputClass, buttonClass } from "~/components/admin/FormFields";
 import ProjectArticle from "~/components/project/ProjectArticle";
@@ -63,7 +63,7 @@ export default function ProjectForm({ project, actionData }: { project?: Project
       {input("demo_url", "공개 서비스 URL", { type: "url", pattern: "[hH][tT][tT][pP][sS]?://.+", hint: "http(s)만 허용합니다. 미배포·배포 중단·PoC 상태에서는 서비스 링크가 공개되지 않습니다." })}
       {input("demo_label", "서비스 링크 문구")}
     </Section>
-    <Section title="이미지">{text("image_url", "이미지 주소", 6, parseImageUrls(project?.image_url).join("\n"), "한 줄에 하나씩 입력하세요. 줄을 추가·삭제하거나 이동해 이미지와 순서를 변경합니다.")}</Section>
+    <Section title="이미지">{text("image_url", "이미지 주소", 6, parseImages(project?.image_url).map(image => image.alt ? `${image.src} | ${image.alt}` : image.src).join("\n"), "한 줄에 하나씩 입력하세요. 설명을 붙이려면 '주소 | 설명' 형식으로 씁니다. 줄 순서가 이미지 순서입니다.")}</Section>
     <Section title="개념도">
       <Field name="diagrams" label="개념도 JSON" error={errors.diagrams || diagramError} hint={'배열 []은 표시 안 함. flow: steps, compare: columns (2개 이상), layers: layers. 각 단계는 label과 선택 detail, 모든 개념도는 title·caption이 필수입니다. section은 본문의 제목입니다.'}>
         <textarea id="diagrams" name="diagrams" rows={12} value={diagrams} onChange={event => setDiagrams(event.target.value)} className={`${inputClass} font-mono text-sm`} aria-invalid={!!(errors.diagrams || diagramError)} aria-describedby="diagrams-hint diagrams-error" />

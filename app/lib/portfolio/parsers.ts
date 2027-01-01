@@ -20,17 +20,26 @@ export const parseDevTools = parseStringArray;
 export const parseHeroKeywords = parseStringArray;
 export const parseTechTags = parseStringArray;
 
-export function parseImageUrls(value: unknown): string[] {
-  if (typeof value !== "string") return parseStringArray(value);
-  const text = value.trim();
-  if (!text) return [];
-  try {
-    return parseStringArray(JSON.parse(text));
-  } catch {
-    // Malformed JSON must not become an image URL; retain legacy newline paths.
-    if (["[", "{", '"', "'"].includes(text[0])) return [];
-    return text.split(/\r?\n/).map(item => item.trim()).filter(Boolean);
+export interface ProjectImage { src: string; alt?: string }
+export function parseImages(value: unknown): ProjectImage[] {
+  let items: unknown = value;
+  if (typeof value === "string") {
+    const text = value.trim();
+    if (!text) return [];
+    try { items = JSON.parse(text); } catch {
+      if (["[", "{", '"', "'"].includes(text[0])) return [];
+      items = text.split(/\r?\n/);
+    }
   }
+  if (!Array.isArray(items)) return [];
+  return items.flatMap(item => {
+    if (typeof item === "string") return item.trim() ? [{ src: item.trim() }] : [];
+    if (!record(item) || !nonempty(item.src)) return [];
+    return [{ src: item.src.trim(), ...(nonempty(item.alt) ? { alt: item.alt.trim() } : {}) }];
+  });
+}
+export function parseImageUrls(value: unknown): string[] {
+  return parseImages(value).map(image => image.src);
 }
 
 function record(value: unknown): value is Record<string, unknown> {
@@ -84,7 +93,7 @@ export function parseDiagrams(value: unknown): Diagram[] {
 export interface WorkGroup { title: string; items: string[]; project_key?: string; blog_url?: string; github_url?: string }
 const WORK_GROUP_URL_KEYS = ["blog_url", "github_url"] as const;
 const httpUrl = (value: unknown) => typeof value === "string" && /^https?:\/\/[^\s\\]+$/i.test(value.trim()) && URL.canParse(value.trim());
-export interface Achievement { label: string; value: string; evidence: string }
+export interface Achievement { label: string; value: string; evidence: string; project_key?: string }
 
 export function parseWorkGroups(value: unknown): WorkGroup[] {
   return parseJsonArray(value).flatMap(item => {
@@ -100,6 +109,6 @@ export function parseWorkGroups(value: unknown): WorkGroup[] {
 export function parseAchievements(value: unknown): Achievement[] {
   return parseJsonArray(value).flatMap(item => {
     if (!record(item) || !nonempty(item.label) || !nonempty(item.value) || !nonempty(item.evidence)) return [];
-    return [{ label: item.label, value: item.value, evidence: item.evidence }];
+    return [{ label: item.label, value: item.value, evidence: item.evidence, ...(nonempty(item.project_key) ? { project_key: item.project_key } : {}) }];
   });
 }

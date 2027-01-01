@@ -1,4 +1,6 @@
+import MetricTiles from "~/components/ui/MetricTiles";
 import { Link } from "react-router";
+import ExternalIcon from "~/components/ui/ExternalIcon";
 import ExperienceDescription from "~/components/experience/ExperienceDescription";
 import type { MainExperience } from "~/lib/portfolio/main";
 
@@ -17,30 +19,17 @@ export default function ExperienceCard({ experience }: { experience: MainExperie
         </div>
       </div>
       {experience.summary && <p className="mt-5 whitespace-pre-wrap text-base leading-relaxed text-muted-foreground">{experience.summary}</p>}
-      {experience.achievements.length > 0 && (
-        <dl className="mt-6 grid gap-4 md:grid-cols-2">
-          {experience.achievements.map((achievement, index) => (
-            <div key={index} className="rounded-xl bg-surface-subtle p-5 md:p-6">
-              <dt className="text-sm font-medium text-muted-foreground">{achievement.label}</dt>
-              <dd className="mt-2">
-                <span className="block text-2xl leading-snug font-bold text-accent lg:text-[28px]">{achievement.value}</span>
-                <span className="mt-2 block text-[13px] leading-relaxed text-secondary-foreground">{achievement.evidence}</span>
-              </dd>
-            </div>
-          ))}
-        </dl>
-      )}
+      <MetricTiles achievements={experience.achievements} />
       {experience.workGroups.length > 0 ? (
-        <div className="mt-8 space-y-6">
+        <div className="mt-8 grid gap-x-10 gap-y-8 lg:grid-cols-2">
           {experience.workGroups.map((group, index) => (
-            <div key={index}>
+            <div key={index} className="border-t border-border pt-5">
               <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
-                <h4 className="text-base leading-relaxed font-semibold md:text-lg">
-                  {group.projectId !== undefined ? <Link to={`/projects/${group.projectId}`} className="rounded-sm text-accent underline-offset-4 hover:underline">{group.title}<span className="sr-only"> 프로젝트 자세히 보기</span></Link> : group.title}
-                </h4>
-                {group.links.map(link => <a key={link.label} href={link.href} target="_blank" rel="noopener noreferrer" aria-label={`${group.title} ${link.label} (새 탭)`} className="text-link text-sm">{link.label}</a>)}
+                <h4 className="text-balance text-base leading-relaxed font-semibold text-foreground md:text-lg">{group.title}</h4>
+                {group.projectId !== undefined && <Link to={`/projects/${group.projectId}`} className="text-link">{group.projectTitle} 사례 보기</Link>}
+                {group.links.map(link => <a key={link.label} href={link.href} target="_blank" rel="noopener noreferrer" aria-label={`${group.title} ${link.label} (새 탭)`} className="text-link gap-1 text-sm">{link.label}<ExternalIcon /></a>)}
               </div>
-              <ul className="mt-2 list-disc space-y-1 pl-5 text-[15px] leading-7 text-muted-foreground marker:text-secondary-foreground md:text-base">
+              <ul className="mt-3 list-disc space-y-1 pl-5 text-[15px] leading-7 text-muted-foreground marker:text-secondary-foreground md:text-base">
                 {group.items.map((item, itemIndex) => <li key={itemIndex}>{item}</li>)}
               </ul>
             </div>

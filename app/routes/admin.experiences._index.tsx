@@ -69,7 +69,7 @@ export default function Experiences({ loaderData, actionData }: Route.ComponentP
         <Field name="summary" label="직무 요약"><textarea id="summary" name="summary" rows={3} defaultValue={value("summary")} className={inputClass} /></Field>
         <Field name="tech_tags" label="기술 태그" hint="쉼표 또는 줄바꿈으로 구분하세요."><textarea id="tech_tags" name="tech_tags" rows={3} defaultValue={values?.tech_tags ?? parseTechTags(editing?.tech_tags).join(", ")} className={inputClass} /></Field>
       </Section>
-      <Section title="성과 및 근거"><ExperienceRows kind="achievements" initial={value("achievements", "[]")} error={errors.achievements} /></Section>
+      <Section title="성과 및 근거"><ExperienceRows kind="achievements" projects={projects} initial={value("achievements", "[]")} error={errors.achievements} /></Section>
       <Section title="업무 그룹"><ExperienceRows kind="work_groups" initial={value("work_groups", "[]")} projects={projects} error={errors.work_groups} /></Section>
       <Section title="기존 업무 설명"><Field name="description" label="일반 텍스트 업무 설명" hint="업무 그룹이 없으면 이 내용이 공개됩니다. 기존 설명은 그대로 보관됩니다."><textarea id="description" name="description" rows={8} defaultValue={value("description")} className={inputClass} /></Field></Section>
       <div className="flex flex-wrap gap-3"><Submit>{identity ? "수정 저장" : "경력 추가"}</Submit>{identity && <Link to="/admin/experiences" className={buttonClass}>취소</Link>}</div>

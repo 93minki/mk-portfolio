@@ -6,7 +6,7 @@ export default function ThemeToggle() {
   // 서버사이드 렌더링 중에는 아이콘을 표시하지 않음 (hydration 불일치 방지)
   if (!mounted) {
     return (
-      <button type="button" disabled aria-label="테마 전환" className="flex size-11 shrink-0 items-center justify-center rounded-lg border border-border bg-surface text-foreground">
+      <button type="button" disabled aria-label="다크 모드" className="flex size-11 shrink-0 items-center justify-center rounded-lg border border-border bg-surface text-foreground">
         <div className="w-5 h-5" /> {/* 플레이스홀더 */}
       </button>
     );
@@ -18,6 +18,7 @@ export default function ThemeToggle() {
       // 다크 모드일 때 달 아이콘
       return (
         <svg
+          aria-hidden="true"
           className="w-5 h-5"
           fill="none"
           stroke="currentColor"
@@ -26,7 +27,7 @@ export default function ThemeToggle() {
           <path
             strokeLinecap="round"
             strokeLinejoin="round"
-            strokeWidth={2}
+            strokeWidth={1.5}
             d="M20.354 15.354A9 9 0 018.646 3.646 9.003 9.003 0 0012 21a9.003 9.003 0 008.354-5.646z"
           />
         </svg>
@@ -35,6 +36,7 @@ export default function ThemeToggle() {
       // 라이트 모드일 때 태양 아이콘
       return (
         <svg
+          aria-hidden="true"
           className="w-5 h-5"
           fill="none"
           stroke="currentColor"
@@ -43,7 +45,7 @@ export default function ThemeToggle() {
           <path
             strokeLinecap="round"
             strokeLinejoin="round"
-            strokeWidth={2}
+            strokeWidth={1.5}
             d="M12 3v1m0 16v1m9-9h-1M4 12H3m15.364 6.364l-.707-.707M6.343 6.343l-.707-.707m12.728 0l-.707.707M6.343 17.657l-.707.707M16 12a4 4 0 11-8 0 4 4 0 018 0z"
           />
         </svg>
@@ -51,19 +53,13 @@ export default function ThemeToggle() {
     }
   };
 
-  const getLabel = () => {
-    return isDark
-      ? "다크 모드 (라이트 모드로 전환)"
-      : "라이트 모드 (다크 모드로 전환)";
-  };
-
   return (
     <button
       type="button"
       onClick={toggleTheme}
       className="flex size-11 shrink-0 items-center justify-center rounded-lg border border-border bg-surface text-foreground transition-colors hover:bg-surface-hover"
-      title={getLabel()}
-      aria-label={getLabel()}
+      aria-label="다크 모드"
+      aria-pressed={isDark}
     >
       {getIcon()}
     </button>

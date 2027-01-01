@@ -2,15 +2,26 @@ import { useId } from "react";
 import type { Diagram, DiagramStep } from "~/lib/portfolio/parsers";
 
 function Steps({ steps }: { steps: DiagramStep[] }) {
+  // Long flows split into two even rows instead of leaving one orphan step on a row of its own.
+  const columns = steps.length > 5 ? Math.ceil(steps.length / 2) : steps.length;
   return (
-    <ol className="diagram-steps">
-      {steps.map((step, index) => <li key={index} className="diagram-step">
-        <div className="min-w-0 flex-1 rounded-lg border border-border bg-surface p-3">
-          <p className="font-semibold text-foreground">{step.label}</p>
-          {step.detail && <p className="mt-1 leading-relaxed text-muted-foreground">{step.detail}</p>}
-        </div>
-        {index < steps.length - 1 && <span aria-hidden="true" className="diagram-arrow text-accent">→</span>}
-      </li>)}
+    <ol className="diagram-steps" style={{ "--diagram-columns": columns } as React.CSSProperties}>
+      {steps.map((step, index) => {
+        const row = Math.floor(index / columns);
+        const column = index % columns;
+        const rowEnd = column === columns - 1 && index < steps.length - 1;
+        return <li key={index} style={{ "--r": row + 1, "--c": (row % 2 ? columns - 1 - column : column) + 1 } as React.CSSProperties}
+          className={`diagram-step${row % 2 ? " diagram-step-reverse" : ""}${rowEnd ? " diagram-step-row-end" : ""}`}>
+          <div className="min-w-0 flex-1 rounded-lg border border-border bg-surface p-3">
+            <span className="text-xs text-secondary-foreground tabular-nums">{index + 1}</span>
+            <p className="font-semibold text-foreground">{step.label}</p>
+            {step.detail && <p className="mt-1 leading-relaxed text-muted-foreground">{step.detail}</p>}
+          </div>
+          {index < steps.length - 1
+            ? <svg aria-hidden="true" className="diagram-arrow text-accent" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5"><path d="M4 12h16m-6-6 6 6-6 6" /></svg>
+            : <span aria-hidden="true" className="diagram-arrow-placeholder" />}
+        </li>;
+      })}
     </ol>
   );
 }

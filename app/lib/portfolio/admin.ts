@@ -14,6 +14,14 @@ export function readForm(form: FormData): FormValues {
 export function splitEntries(text: string, linesOnly = false): string[] {
   return text.split(linesOnly ? /\r?\n/ : /[,\r\n]/).map(value => value.trim()).filter(Boolean);
 }
+export function parseImageEntries(text: string) {
+  return splitEntries(text, true).map(line => {
+    const separator = line.indexOf("|");
+    const src = (separator < 0 ? line : line.slice(0, separator)).trim();
+    const alt = separator < 0 ? "" : line.slice(separator + 1).trim();
+    return alt ? { src, alt } : src;
+  });
+}
 export function moveRow<T>(rows: T[], index: number, direction: -1 | 1): T[] {
   const target = index + direction;
   if (index < 0 || index >= rows.length || target < 0 || target >= rows.length) return rows;
@@ -59,7 +67,7 @@ export function validateProject(values: FormValues, legacyCategory?: string) {
   const order = orderError(values.order_index); if (order) errors.order_index = order;
   dateErrors(errors, values, "started_at", "ended_at");
   for (const key of ["github_url", "demo_url"]) if (values[key] && !safeHttpUrl(values[key])) errors[key] = "사용자 정보가 없는 올바른 http(s) URL을 입력하세요.";
-  if (splitEntries(values.image_url || "", true).some(url => !safeHttpUrl(url) && !/^\/(?!\/)[^\s\\]*$/.test(url))) errors.image_url = "이미지는 http(s) URL 또는 /로 시작하는 사이트 경로를 한 줄에 하나씩 입력하세요.";
+  if (parseImageEntries(values.image_url || "").some(image => { const url = typeof image === "string" ? image : image.src; return !safeHttpUrl(url) && !/^\/(?!\/)[^\s\\]*$/.test(url); })) errors.image_url = "이미지는 http(s) URL 또는 /로 시작하는 사이트 경로를 한 줄에 하나씩 입력하세요.";
   try { structuredInput("diagrams", values.diagrams || ""); } catch (error) { errors.diagrams = (error as Error).message; }
   return errors;
 }
@@ -81,7 +89,7 @@ export function validateExperience(values: FormValues, projectKeys: string[]) {
     if (key === "work_groups" && invalidWorkGroupUrl(values[key])) { errors[key] = "블로그·GitHub 링크는 http(s)로 시작하는 올바른 URL로 입력하세요."; continue; }
     try {
       structuredInput(key, values[key] || "");
-      if (key === "work_groups" && parseWorkGroups(values[key]).some(group => group.project_key && !projectKeys.includes(group.project_key))) errors[key] = "관련 프로젝트가 존재하지 않습니다. 다른 프로젝트 또는 없음을 선택하세요.";
+      if ((key === "work_groups" ? parseWorkGroups(values[key]) : parseAchievements(values[key])).some(group => group.project_key && !projectKeys.includes(group.project_key))) errors[key] = "관련 프로젝트가 존재하지 않습니다. 다른 프로젝트 또는 없음을 선택하세요.";
     } catch (error) { errors[key] = (error as Error).message; }
   }
   return errors;
@@ -115,7 +123,8 @@ export function projectBindings(values: FormValues): Record<typeof PROJECT_COLUM
   const result = Object.fromEntries(PROJECT_COLUMNS.map(key => [key, values[key] || null])) as Record<typeof PROJECT_COLUMNS[number], string | number | null>;
   result.featured = values.featured === "on" ? 1 : 0;
   result.order_index = Number(values.order_index);
-  for (const key of ["tech_stack", "dev_tools", "image_url"] as const) result[key] = JSON.stringify(splitEntries(values[key] || "", key === "image_url"));
+  for (const key of ["tech_stack", "dev_tools"] as const) result[key] = JSON.stringify(splitEntries(values[key] || ""));
+  result.image_url = JSON.stringify(parseImageEntries(values.image_url || ""));
   result.diagrams = structuredInput("diagrams", values.diagrams || "");
   return result;
 }

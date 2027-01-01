@@ -21,7 +21,7 @@ export function Input({ name, id = name, label, error, hint, ...props }: InputHT
   return <Field name={id} label={label} error={error} hint={hint}><input {...props} id={id} name={name} className={inputClass} aria-invalid={!!error} aria-describedby={[hint && `${id}-hint`, error && `${id}-error`].filter(Boolean).join(" ") || undefined} /></Field>;
 }
 export function Select({ name, label, options, value, error, hint, onChange }: { name: string; label: string; options: string[][]; value: string; error?: string; hint?: string; onChange?: (value: string) => void }) {
-  return <Field name={name} label={label} error={error} hint={hint}><select id={name} name={name} className={inputClass} {...(onChange ? { value, onChange: (event: React.ChangeEvent<HTMLSelectElement>) => onChange(event.target.value) } : { defaultValue: value })} aria-invalid={!!error} aria-describedby={[hint && `${name}-hint`, error && `${name}-error`].filter(Boolean).join(" ") || undefined}>
+  return <Field name={name} label={label} error={error} hint={hint}><select id={name} name={name} className={`${inputClass} min-h-11`} {...(onChange ? { value, onChange: (event: React.ChangeEvent<HTMLSelectElement>) => onChange(event.target.value) } : { defaultValue: value })} aria-invalid={!!error} aria-describedby={[hint && `${name}-hint`, error && `${name}-error`].filter(Boolean).join(" ") || undefined}>
     {!options.some(option => option[0] === value) && <option value={value}>현재 값 (수정 필요): {value}</option>}
     {options.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
   </select></Field>;

@@ -1,5 +1,5 @@
 import type { Project } from "../../types/project.ts";
-import { parseDevTools, parseDiagrams, parseImageUrls, parseTechStack } from "./parsers.ts";
+import { parseDevTools, parseDiagrams, parseImages, parseTechStack } from "./parsers.ts";
 import { formatProjectPeriod, getProjectCategoryLabel, getProjectLinks, getProjectStatusLabel } from "./project.ts";
 import { safeMarkdownUrl } from "./markdown.ts";
 
@@ -25,7 +25,7 @@ export function prepareProjectDetail(row: DetailProjectRow) {
     role: row.role?.trim() || null,
     period: formatProjectPeriod(row),
     links: [links.github, links.demo].filter((link): link is { href: string; label: string } => link !== null),
-    images: parseImageUrls(row.image_url).filter(url => safeMarkdownUrl(url) && !/^mailto:/i.test(url)),
+    images: parseImages(row.image_url).filter(image => safeMarkdownUrl(image.src) && !/^mailto:/i.test(image.src)),
     techStack: parseTechStack(row.tech_stack),
     devTools: parseDevTools(row.dev_tools),
     diagrams: parseDiagrams(row.diagrams),

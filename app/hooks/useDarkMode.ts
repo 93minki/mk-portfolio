@@ -5,12 +5,11 @@ export type Theme = "light" | "dark";
 const THEME_KEY = "theme";
 
 export const themeInitScript = `(function() {
-  try {
-    var theme = localStorage.getItem(${JSON.stringify(THEME_KEY)});
-    if (theme === "dark" || (theme !== "light" && matchMedia("(prefers-color-scheme: dark)").matches)) {
-      document.documentElement.classList.add("dark");
-    }
-  } catch (error) {}
+  var theme;
+  try { theme = localStorage.getItem(${JSON.stringify(THEME_KEY)}); } catch (error) {}
+  if (theme === "dark" || (theme !== "light" && matchMedia("(prefers-color-scheme: dark)").matches)) {
+    document.documentElement.classList.add("dark");
+  }
 })();`;
 
 export function useDarkMode() {
@@ -27,8 +26,8 @@ export function useDarkMode() {
   const toggleTheme = () => {
     const next = theme === "light" ? "dark" : "light";
     document.documentElement.classList.toggle("dark", next === "dark");
-    localStorage.setItem(THEME_KEY, next);
     setTheme(next);
+    try { localStorage.setItem(THEME_KEY, next); } catch { /* 저장할 수 없어도 현재 테마는 유지한다. */ }
   };
 
   const isDark = mounted && theme === "dark";

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { parseJsonArray, parseStringArray, parseTechStack, parseImageUrls, parseDevTools, parseHeroKeywords, parseTechTags, parseDiagrams, parseWorkGroups, parseAchievements } from "./parsers.ts";
+import { parseJsonArray, parseStringArray, parseTechStack, parseImageUrls, parseImages, parseDevTools, parseHeroKeywords, parseTechTags, parseDiagrams, parseWorkGroups, parseAchievements } from "./parsers.ts";
 import { formatProjectDate, formatProjectPeriod, getProjectStatusLabel, getProjectCategoryLabel, getDisplayGroupLabel, getProjectLinks, safeHttpUrl } from "./project.ts";
 
 test("array parsers handle malformed, scalar, null, mixed and empty DB fields", () => {
@@ -94,4 +94,13 @@ test("work groups keep http(s) blog and GitHub links and reject unsafe ones", ()
   assert.deepEqual(parseWorkGroups([linked]), [linked]);
   assert.deepEqual(parseWorkGroups([{ ...linked, blog_url: "javascript:alert(1)" }]), []);
   assert.deepEqual(parseWorkGroups([{ ...linked, github_url: "" }]), []);
+});
+
+
+test("image descriptions and achievement project keys are preserved when present", () => {
+  const images = ["/one.png", { src: "/two.png", alt: "설명" }, { src: "/three.png", alt: " " }, { src: "" }];
+  assert.deepEqual(parseImages(JSON.stringify(images)), [{ src: "/one.png" }, { src: "/two.png", alt: "설명" }, { src: "/three.png" }]);
+  assert.deepEqual(parseImageUrls(images), ["/one.png", "/two.png", "/three.png"]);
+  const base = { label: "항목", value: "값", evidence: "근거" };
+  assert.deepEqual(parseAchievements([{ ...base, project_key: "project" }, base, { ...base, project_key: " " }, { ...base, project_key: 1 }]), [{ ...base, project_key: "project" }, base, base, base]);
 });
